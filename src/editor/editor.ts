@@ -72,7 +72,8 @@ export class Editor {
   private toolBar!: HTMLElement; private propBar!: HTMLElement; private undoBtn!: HTMLButtonElement; private redoBtn!: HTMLButtonElement; private countEl!: HTMLElement;
   private annotPanel: HTMLElement | null = null;
   private warnedSub = false;
-  private nudge: { key: string; t: number; dx: number; dy: number } | null = null;
+  private nudge: { key: string; t: number; accel: number } | null = null;
+  private nudgeRaster = 0;
 
   constructor(app: App) {
     this.app = app;
@@ -993,7 +994,7 @@ export class Editor {
 
   /* ───────────── 선택한 것 옮기기 / 크기 / 삭제 ───────────── */
   private selObjs(): number[] { return this.allSel().flatMap(s => s.kind === 'run' ? s.run.objs : s.kind === 'obj' ? (s.obj.objs || [s.obj.h]) : []); }
-  private async moveSel(dx: number, dy: number, merge = false) {
+  private async moveSel(dx: number, dy: number, merge = false, defer = false) {
     const s = this.sel; if (!s || s.kind === 'annot') return;
     const id = this.doc.id, key = s.key, objs = this.selObjs();
     const gen = await this.E.call<number>('pageGen', [id, key]);
@@ -1012,8 +1013,15 @@ export class Editor {
       this.push(entry);
     }
     const keep = this.sel, keepMore = this.more;
-    this.changed(key);
-    this.sel = keep; this.more = keepMore; this.paintPage(s.page);
+    if (defer) {
+      // 방향키로 빠르게 옮길 때: 선택 상자는 바로 따라오게 하고(가벼움), 페이지 다시 그리기는 잠깐 멈춘 뒤 한 번만 한다
+      this.paintPage(s.page);
+      clearTimeout(this.nudgeRaster);
+      this.nudgeRaster = window.setTimeout(() => { this.changed(key); this.sel = keep; this.more = keepMore; this.paintPage(s.page); }, 120);
+    } else {
+      this.changed(key);
+      this.sel = keep; this.more = keepMore; this.paintPage(s.page);
+    }
   }
   /** 겹친 순서 바꾸기 (선택한 것 모두) */
   async arrange(how: 'front' | 'back' | 'forward' | 'backward') {
@@ -1585,6 +1593,18 @@ export class Editor {
 
   /* ───────────── 키보드 / 단축 메뉴 ───────────── */
   key(e: KeyboardEvent): boolean {
+    // 방향키 이동은 Shift(크게)·Alt(미세)와 함께 쓰므로 아래 보조키 가드보다 먼저 처리한다
+    if (!e.ctrlKey && !e.metaKey && this.sel && this.sel.kind !== 'annot' && e.key.startsWith('Arrow')) {
+      e.preventDefault();
+      const now = performance.now();
+      const rep = !!this.nudge && this.nudge.key === e.key && now - this.nudge.t < 220;
+      const accel = rep ? Math.min(this.nudge!.accel * 1.3, 6) : 1;
+      this.nudge = { key: e.key, t: now, accel };
+      const basePx = e.altKey ? 0.5 : e.shiftKey ? 24 : 6;
+      const step = Math.max(0.1, Math.round((basePx * accel / this.V.zoom) * 100) / 100);
+      const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0, dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0;
+      this.moveSel(dx, dy, true, true); return true;
+    }
     // 상황에 따라 뜻이 바뀌는 키만 여기서 처리한다 (나머지는 단축키 목록)
     if (e.ctrlKey || e.metaKey || e.altKey) return false;
     if ((e.key === 'Delete' || e.key === 'Backspace') && this.sel) { e.preventDefault(); this.deleteSel(); return true; }
@@ -1593,12 +1613,6 @@ export class Editor {
       if (this.sel) { const p = this.sel.page; this.sel = null; this.more = []; this.paintPage(p); this.renderProps(); } else if (this.tool !== 'select' && this.tool !== 'aselect') this.setTool(this.tab === 'annot' ? 'aselect' : 'select'); this.app.updateStatus(); return true;
     }
     if (e.key === 'Enter' && this.sel?.kind === 'run') { e.preventDefault(); this.openRunEditor(this.sel.page, this.sel.run); return true; }
-    if (this.sel && this.sel.kind !== 'annot' && e.key.startsWith('Arrow')) {
-      e.preventDefault();
-      const d = e.shiftKey ? 10 : 1;
-      const dx = e.key === 'ArrowLeft' ? -d : e.key === 'ArrowRight' ? d : 0, dy = e.key === 'ArrowUp' ? -d : e.key === 'ArrowDown' ? d : 0;
-      this.moveSel(dx, dy, true); return true;
-    }
     return false;
   }
   contextMenu(e: MouseEvent, page: number, x: number, y: number): boolean {

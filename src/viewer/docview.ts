@@ -242,7 +242,14 @@ export class DocView {
         if (pe.detailKey !== dk) jobs.push({ index: i, key: pe.key, kind: 'detail', scale: need, region, version: pe.version, tag: dk });
       } else if (pe.detailKey) { pe.detail.hidden = true; pe.detailKey = ''; }
     }
-    const pri = (j: Job) => { const s = this.slots[j.index]; const vis = s.top < top + vh && s.top + s.h > top; return (vis ? 0 : 1e6) + Math.abs(s.top + s.h / 2 - center) + (j.kind === 'detail' ? 500 : 0); };
+    const pri = (j: Job) => {
+      const s = this.slots[j.index]; const vis = s.top < top + vh && s.top + s.h > top;
+      const pe = this.live.get(j.index);
+      const hasBase = !!pe && pe.base.width > 1; // 이미 한 번 그린 페이지인가 (편집·이동 후 등)
+      // 처음 여는 페이지는 저해상도 바탕을 먼저(빨리 뭔가 보이게), 이미 그려진 페이지는 보이는 세밀 타일을 먼저(바뀐 부분이 빨리 보이게)
+      const detailBias = j.kind === 'detail' ? (hasBase ? -300 : 500) : 0;
+      return (vis ? 0 : 1e6) + Math.abs(s.top + s.h / 2 - center) + detailBias;
+    };
     jobs.sort((a, b) => pri(a) - pri(b));
     const thumbs = this.queue.filter(j => j.kind === 'thumb');
     this.queue = [...jobs, ...thumbs];
