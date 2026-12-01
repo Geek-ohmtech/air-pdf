@@ -10,7 +10,7 @@ import { colorButton } from '../ui/color.ts';
 import { builtinItems, ensureFont, fontCss, fontItem, loadSystemFonts, systemFontsLoaded } from './fontlist.ts';
 
 type Tab = 'edit' | 'annot' | 'page' | 'tools';
-type Tool = 'select' | 'editText' | 'addText' | 'textbox' | 'image' | 'sign' | 'table' | 'rect' | 'ellipse' | 'line' | 'free' | 'redact'
+type Tool = 'select' | 'editText' | 'addText' | 'textbox' | 'image' | 'sign' | 'table' | 'rect' | 'ellipse' | 'line' | 'free' | 'check' | 'redact'
   | 'aselect' | 'highlight' | 'underline' | 'strike' | 'note' | 'pen' | 'arect' | 'aellipse';
 interface ObjChange { key: number; gen: number; removed: { h: number; idx: number }[]; added: { h: number; idx: number }[]; substituted: boolean; also?: number[] }
 interface Entry { label: string; keys: number[]; undo: () => Promise<boolean | void>; redo: () => Promise<boolean | void>; structural?: boolean; dispose?: () => void }
@@ -20,7 +20,7 @@ const ANNOT = { TEXT: 1, SQUARE: 5, CIRCLE: 6, HIGHLIGHT: 9, UNDERLINE: 10, STRI
 const TOOLS: Record<Tool, { tab: Tab; label: string; icon: IconName; key?: string; hint: string }> = {
   select: { tab: 'edit', label: '선택', icon: 'select', key: 'v', hint: '글자 줄·그림·도형을 눌러 선택하고 끌어서 옮깁니다. 두 번 누르면 글자를 수정합니다. Delete로 삭제합니다.' },
   editText: { tab: 'edit', label: '글자 수정', icon: 'editText', key: 'e', hint: '원본 글자 줄을 누르면 바로 수정할 수 있습니다. Enter로 확정, Shift+Enter 줄바꿈, Esc 취소.' },
-  addText: { tab: 'edit', label: '글자 추가', icon: 'addText', key: 't', hint: '글자를 넣을 곳을 누르세요. 넣은 뒤에도 선택한 상태라 색·크기·글꼴을 바로 바꿀 수 있습니다.' },
+  addText: { tab: 'edit', label: '글자 추가', icon: 'addText', key: 't', hint: '글자를 넣을 곳을 누르세요. 계속 눌러 여러 곳에 넣을 수 있고, Esc로 끝냅니다(선택 도구로). 넣은 글자는 바로 색·크기·글꼴을 바꿀 수 있습니다.' },
   textbox: { tab: 'edit', label: '글상자', icon: 'textbox', hint: '끌어서 글상자 영역을 정하세요. 폭에 맞춰 줄이 바뀌고, 나중에 두 번 눌러 수정합니다.' },
   image: { tab: 'edit', label: '이미지', icon: 'image', key: 'i', hint: '이미지를 선택하면 현재 페이지에 넣습니다. 붙여넣기(Ctrl+V)와 끌어다 놓기도 됩니다.' },
   sign: { tab: 'edit', label: '서명', icon: 'pen', hint: '서명을 그려 이미지로 넣습니다.' },
@@ -29,6 +29,7 @@ const TOOLS: Record<Tool, { tab: Tab; label: string; icon: IconName; key?: strin
   ellipse: { tab: 'edit', label: '원', icon: 'ellipse', hint: '끌어서 원을 그립니다 (PDF 도형).' },
   line: { tab: 'edit', label: '선', icon: 'line', key: 'l', hint: '끌어서 선을 긋습니다 (PDF 도형).' },
   free: { tab: 'edit', label: '자유선', icon: 'free', hint: '끌어서 자유롭게 그립니다 (PDF 선). 나중에 선택해서 색·굵기를 바꿀 수 있습니다.' },
+  check: { tab: 'edit', label: '체크', icon: 'checkbox', key: 'c', hint: '네모 칸을 누르면 ✓ 표시를 넣습니다. 칸이 있으면 크기·위치를 자동으로 맞춥니다. 여러 칸을 계속 누를 수 있고, 표시는 끌어 옮기거나 지울 수 있습니다. (✓·✗·● 중 고르기)' },
   redact: { tab: 'edit', label: '영역 삭제', icon: 'redact', key: 'x', hint: '끌어서 선택한 영역의 글자·그림·선을 실제로 삭제합니다 (저장 전에는 Ctrl+Z로 되돌리기).' },
   aselect: { tab: 'annot', label: '주석 선택', icon: 'select', hint: '주석을 눌러 고릅니다. 메모는 두 번 눌러 내용을 수정합니다. Delete로 삭제합니다.' },
   highlight: { tab: 'annot', label: '형광펜', icon: 'highlight', key: 'h', hint: '강조할 글자를 끌어서 선택하세요.' },
@@ -46,11 +47,11 @@ const SERIF = /myeongjo|myungjo|batang|times|serif|mincho|song|gungsuh|명조|�
 
 const SHAPE_TOOLS = new Set(['textbox', 'rect', 'ellipse', 'line', 'free']);
 /** 하나 넣으면 선택 도구로 돌아가는 도구 */
-const CREATE_TOOLS = new Set(['addText', 'textbox', 'table', 'rect', 'ellipse', 'line', 'free']);
+const CREATE_TOOLS = new Set(['textbox', 'table', 'rect', 'ellipse', 'line', 'free']);
 export class Editor {
   app: App;
   tab: Tab = 'edit'; tool: Tool = 'select';
-  props = { textColor: '#1a1a1a', fontSize: 12, bold: false, stroke: '#d0342c', width: 1.5, fill: '', hl: '#ffd400', opacity: 0.45, annotColor: '#d0342c', redactFill: 'white' as 'white' | 'black', redactWhat: 'all' as 'all' | 'text',
+  props = { textColor: '#1a1a1a', fontSize: 12, bold: false, stroke: '#d0342c', width: 1.5, fill: '', hl: '#ffd400', opacity: 0.45, annotColor: '#d0342c', redactFill: 'white' as 'white' | 'black', redactWhat: 'all' as 'all' | 'text', checkKind: 'check' as 'check' | 'x' | 'fill', checkColor: '#1a1a1a',
     font: 'noto-sans', align: 'left' as 'left' | 'center' | 'right', border: '#2b59c3', tbFill: '', keepRatio: true };
   private undoS: Entry[] = []; private redoS: Entry[] = [];
   private runs = new Map<number, TextRun[] | Promise<TextRun[]>>();
@@ -83,6 +84,8 @@ export class Editor {
 
   /* ───────────── 켜기 / 끄기 ───────────── */
   async activate() {
+    // 입력 칸이 처음부터 실제 글꼴(Noto Sans 등)로 보이도록 미리 불러 둔다 (안 그러면 입력 중엔 대체 글꼴로 더 크게 보임)
+    try { for (const f of ['AirNotoSans', 'AirNanumGothic', 'AirNanumMyeongjo', 'AirNanumPen']) (document as any).fonts?.load(`16px "${f}"`).catch(() => {}); } catch { /* */ }
     this.V.interaction = {
       pointerdown: (e, p, x, y) => this.down(e, p, x, y),
       pointermove: (e, p, x, y) => this.move(e, p, x, y),
@@ -171,7 +174,7 @@ export class Editor {
     this.toolBar.innerHTML = '';
     const sep = () => h('span', { class: 'rb-sep' });
     if (t === 'edit') {
-      this.toolBar.append(this.toolBtn('select'), this.toolBtn('editText'), this.toolBtn('addText'), this.toolBtn('textbox'), sep(), this.toolBtn('image'), this.toolBtn('sign'), this.toolBtn('table'), sep(), this.toolBtn('rect'), this.toolBtn('ellipse'), this.toolBtn('line'), this.toolBtn('free'), sep(), this.toolBtn('redact'));
+      this.toolBar.append(this.toolBtn('select'), this.toolBtn('editText'), this.toolBtn('addText'), this.toolBtn('textbox'), sep(), this.toolBtn('image'), this.toolBtn('sign'), this.toolBtn('table'), sep(), this.toolBtn('rect'), this.toolBtn('ellipse'), this.toolBtn('line'), this.toolBtn('free'), sep(), this.toolBtn('check'), this.toolBtn('redact'));
       if (TOOLS[this.tool].tab !== 'edit') this.setTool('select');
     } else if (t === 'annot') {
       this.toolBar.append(this.toolBtn('aselect'), sep(), this.toolBtn('highlight'), this.toolBtn('underline'), this.toolBtn('strike'), sep(), this.toolBtn('note'), this.toolBtn('pen'), this.toolBtn('arect'), this.toolBtn('aellipse'));
@@ -204,7 +207,7 @@ export class Editor {
     if (TOOLS[t].tab !== this.tab && (this.tab === 'edit' || this.tab === 'annot')) { this.tool = t; this.setTab(TOOLS[t].tab); return; }
     this.tool = t; this.sel = null; this.more = []; this.hover = null;
     this.toolBar.querySelectorAll('.rt[data-tool]').forEach(b => { const on = (b as HTMLElement).dataset.tool === t; b.setAttribute('aria-pressed', String(on)); b.classList.toggle('locked', on && lock); });
-    const cur: Record<string, string> = { select: 'default', aselect: 'default', editText: 'text', addText: 'text', textbox: 'crosshair', note: 'copy', pen: 'crosshair', free: 'crosshair', highlight: 'text', underline: 'text', strike: 'text' };
+    const cur: Record<string, string> = { select: 'default', aselect: 'default', editText: 'text', addText: 'text', textbox: 'crosshair', note: 'copy', pen: 'crosshair', free: 'crosshair', check: 'copy', highlight: 'text', underline: 'text', strike: 'text' };
     this.V.interaction!.cursor = cur[t] || 'crosshair';
     this.V.el.style.cursor = this.V.interaction!.cursor;
     this.app.root.classList.toggle('forms-ok', this.allowsForms());
@@ -263,6 +266,10 @@ export class Editor {
     } else if (t === 'pen' || t === 'arect' || t === 'aellipse' || t === 'note') {
       P.append(color('색', this.props.annotColor, c => { this.props.annotColor = c; this.renderProps(); }));
       if (t !== 'note') P.append(num('굵기', this.props.width, 0.5, 20, 0.5, n => this.props.width = n));
+    } else if (t === 'check') {
+      const kinds: ['check' | 'x' | 'fill', string][] = [['check', '✓'], ['x', '✗'], ['fill', '●']];
+      const seg = h('div', { class: 'seg' }, ...kinds.map(([k, lab]) => h('button', { class: 'tg' + (this.props.checkKind === k ? ' on' : ''), type: 'button', 'aria-pressed': String(this.props.checkKind === k), title: k === 'check' ? '체크 표시' : k === 'x' ? '가위표' : '칠하기', onclick: () => { this.props.checkKind = k; this.renderProps(); } }, lab)));
+      P.append(lbl('표시'), seg, color('색', this.props.checkColor, c => { this.props.checkColor = c; this.renderProps(); }, this.props.checkKind === 'fill' ? 'fill' : 'line'));
     } else if (t === 'redact') {
       const what = h('select', { class: 'sel', 'aria-label': '삭제할 대상' }, h('option', { value: 'all', selected: this.props.redactWhat === 'all' ? '' : undefined }, '삭제할 대상: 전부 (글자·그림·선)'), h('option', { value: 'text', selected: this.props.redactWhat === 'text' ? '' : undefined }, '삭제할 대상: 글자만'));
       what.addEventListener('change', () => { this.props.redactWhat = what.value as any; this.renderProps(); });
@@ -352,7 +359,7 @@ export class Editor {
   }
   /** 하나 넣은 뒤: 선택 도구로 돌아가 방금 넣은 것을 선택해 둔다 (도구를 고정했으면 그대로) */
   private async afterCreate(page: number, h0: number | undefined, kind: 'obj' | 'run' = 'obj') {
-    if (!this.toolLock && this.tool !== 'select' && TOOLS[this.tool].tab === 'edit') this.setTool('select');
+    if (!this.toolLock && this.tool !== 'select' && this.tool !== 'addText' && TOOLS[this.tool].tab === 'edit') this.setTool('select');
     if (kind === 'run') await this.reselectRun(page, h0); else await this.reselectObj(page, h0);
   }
   private async reselectRun(page: number, h0?: number) {
@@ -462,6 +469,8 @@ export class Editor {
     this.app.refreshPage(key); this.app.markDirty(); this.app.staleSearch();
     const i = this.V.pages.findIndex(p => p.key === key);
     const pe = this.V.pageEl(i); if (pe) this.paint(pe);
+    // 다음 수정·선택이 바로 되도록 글자 줄·객체 정보를 미리 다시 만들어 둔다 (첫 클릭 지연 없애기)
+    if (i >= 0) { this.getRuns(i); this.getObjs(i); }
   }
 
   /* ───────────── 겹쳐 그리기 ───────────── */
@@ -630,14 +639,7 @@ export class Editor {
       }
       if (this.sel) { const old = this.sel.page; this.sel = null; this.paintPage(old); this.renderProps(); }
     }
-    if (t === 'editText') {
-      const run = this.hitRun(page, x, y);
-      if (!this.now(this.runs, page)) { this.getRuns(page).then(() => this.paintPage(page)); this.getObjs(page); return true; }
-      if (run) { this.openRunEditor(page, run); return true; }
-      const tb = this.hitObj(page, x, y);
-      if (tb?.type === 'textbox') { this.openTextBoxEditor(page, tb.rect, tb); return true; }
-      toast('여기에는 수정할 수 있는 글자가 없습니다. 새 글자는 “글자 추가”를 쓰세요.'); return true;
-    }
+    if (t === 'editText') { this.openEditAt(page, x, y, true); return true; }
     if (t === 'addText') {
       if (this.sel?.kind === 'run' && this.sel.page === page && inRect(this.sel.run.rect, x, y, 2)) { this.drag = { kind: 'move', page, x0: x, y0: y, dx: 0, dy: 0, moved: false }; return true; }
       this.sel = null; this.openNewTextEditor(page, x, y - this.props.fontSize * 0.7); return true;
@@ -652,6 +654,7 @@ export class Editor {
       return false;
     }
     if (t === 'note') { this.placeNote(page, x, y); return true; }
+    if (t === 'check') { this.placeCheck(page, x, y); return true; }
     if (t === 'highlight' || t === 'underline' || t === 'strike') {
       this.V.getText(page).then(td => {
         const idx = (this.V as any).charAt(td, x, y, false);
@@ -758,10 +761,7 @@ export class Editor {
   }
   private dbl(_e: MouseEvent, page: number, x: number, y: number) {
     if (this.tool === 'select' || this.tool === 'editText' || this.tool === 'textbox') {
-      const run = this.hitRun(page, x, y, true);
-      if (run) { this.openRunEditor(page, run); return true; }
-      const obj = this.hitObj(page, x, y);
-      if (obj?.type === 'textbox') { this.openTextBoxEditor(page, obj.rect, obj); return true; }
+      this.openEditAt(page, x, y, false); return true;
     }
     if (this.tool === 'aselect') {
       const a = this.hitAnnot(page, x, y);
@@ -830,9 +830,21 @@ export class Editor {
     const fit = () => { ta.style.height = 'auto'; ta.style.width = 'auto'; ta.style.height = ta.scrollHeight + 'px'; ta.style.width = Math.max(ta.scrollWidth + size * z, (opts.minW || 0) * z) + 'px'; };
     ta.addEventListener('input', fit);
     pe.edit.append(ta); fit();
+    try { (document as any).fonts?.ready.then(() => { if (ta.isConnected) fit(); }); } catch { /* */ }
     ta.focus(); ta.select();
     requestAnimationFrame(() => { if (document.activeElement !== ta) { ta.focus(); ta.select(); } });
     return ta;
+  }
+  /** 그 자리의 글자 줄(또는 글상자)을 바로 수정 상태로 연다. 런 정보가 아직 준비 안 됐으면 준비한 뒤 연다
+   * (수정 직후 캐시가 비워져도 클릭 한 번에 열리게 — 전에는 첫 클릭이 무시됐다). */
+  private async openEditAt(page: number, x: number, y: number, toastIfNone: boolean) {
+    let runs = this.now(this.runs, page);
+    if (!runs) { runs = await this.getRuns(page); if (!this.now(this.objs, page)) await this.getObjs(page); this.paintPage(page); if (this.editing || this.tool === 'addText') return; }
+    const run = [...runs].reverse().find(r => inRect(r.rect, x, y, 1.5));
+    if (run) { this.openRunEditor(page, run); return; }
+    const obj = this.hitObj(page, x, y);
+    if (obj?.type === 'textbox') { this.openTextBoxEditor(page, obj.rect, obj); return; }
+    if (toastIfNone) toast('여기에는 수정할 수 있는 글자가 없습니다. 새 글자는 “글자 추가”를 쓰세요.');
   }
   private openRunEditor(page: number, run: TextRun) {
     this.commitPending();
@@ -919,7 +931,7 @@ export class Editor {
       if (cancel || !text) return;
       try {
         await ensureFont(this.app, this.props.font);
-        const ch = await this.E.call<ObjChange>('addText', [this.doc.id, key, { x: x + 2, y: y + 1, text, size: this.props.fontSize, color: this.props.textColor, bold: this.props.bold, font: this.props.font }]);
+        const ch = await this.E.call<ObjChange>('addText', [this.doc.id, key, { x: x + 1.5, y: y - 1, text, size: this.props.fontSize, color: this.props.textColor, bold: this.props.bold, font: this.props.font }]);
         this.objEntry('글자 추가', ch);
         await this.afterCreate(page, ch.added[0]?.h, 'run'); // 넣은 글자를 선택해 둔다 → 바로 색·크기·글꼴을 바꿀 수 있다
         this.app.status.querySelector('.st-hint')!.textContent = '넣은 글자가 선택되어 있습니다 · 위에서 색·크기·글꼴을 바로 바꿀 수 있습니다';
@@ -1203,6 +1215,43 @@ export class Editor {
       }]);
       this.annotEntry(label, key, aid);
     }
+  }
+  /** 체크 표시 넣기: 누른 곳의 네모 칸을 찾아 크기·위치를 맞추고, 못 찾으면 기본 크기로 */
+  private async placeCheck(page: number, x: number, y: number) {
+    const key = this.V.pages[page].key, id = this.doc.id;
+    const box = await this.detectBox(page, x, y).catch(() => null);
+    const def = Math.max(9, Math.min(22, this.props.fontSize * 1.1));
+    const r = box || { x: x - def / 2, y: y - def / 2, w: def, h: def };
+    const width = Math.max(0.6, Math.min(r.w, r.h) / 7);
+    const ch = await this.E.call<ObjChange>('addMark', [id, key, { kind: this.props.checkKind, x: r.x, y: r.y, w: r.w, h: r.h, color: this.props.checkColor, width }]);
+    this.objEntry(this.props.checkKind === 'fill' ? '칠하기' : this.props.checkKind === 'x' ? '가위표' : '체크', ch);
+    this.sel = null; this.renderProps(); // 계속 다음 칸을 누를 수 있게 선택하지 않는다
+  }
+  /** 누른 곳 둘레의 네모 칸(테두리)을 찾아 화면 좌표 사각형으로 돌려준다. 못 찾으면 null */
+  private async detectBox(page: number, cx: number, cy: number): Promise<Rect | null> {
+    const k = 4, half = 26; // ±26pt 창을 4배로 렌더
+    const ox = Math.max(0, cx - half), oy = Math.max(0, cy - half);
+    const region = { x: ox * k, y: oy * k, w: half * 2 * k, h: half * 2 * k };
+    const res: any = await this.E.call('render', [this.doc.id, page, k, region, false, false]);
+    const c = document.createElement('canvas'); c.width = res.width; c.height = res.height;
+    const g = c.getContext('2d', { willReadFrequently: true })!;
+    if (res.bitmap) { g.drawImage(res.bitmap, 0, 0); res.bitmap.close(); } else g.putImageData(new ImageData(res.data, res.width, res.height), 0, 0);
+    const W = c.width, H = c.height, d = g.getImageData(0, 0, W, H).data;
+    const dark = new Uint8Array(W * H);
+    for (let i = 0; i < W * H; i++) dark[i] = (d[i * 4] * 0.299 + d[i * 4 + 1] * 0.587 + d[i * 4 + 2] * 0.114) < 150 ? 1 : 0;
+    const px = Math.round((cx - ox) * k), py = Math.round((cy - oy) * k);
+    // 가운데에서 네 방향으로 테두리 선(가로/세로로 길게 이어진 어두운 줄)을 찾는다
+    const run = Math.round(6 * k); // 테두리로 인정할 최소 길이
+    const hLine = (y: number, x: number) => { if (y < 0 || y >= H) return false; let n = 0; for (let xx = Math.max(0, x - run); xx < Math.min(W, x + run); xx++) if (dark[y * W + xx]) n++; return n >= run * 1.4; };
+    const vLine = (x: number, y: number) => { if (x < 0 || x >= W) return false; let n = 0; for (let yy = Math.max(0, y - run); yy < Math.min(H, y + run); yy++) if (dark[yy * W + x]) n++; return n >= run * 1.4; };
+    const limit = Math.round(half * 1.6 * k);
+    let top = -1, bot = -1, left = -1, right = -1;
+    for (let o = 2; o < limit; o++) { if (top < 0 && hLine(py - o, px)) top = py - o; if (bot < 0 && hLine(py + o, px)) bot = py + o; if (left < 0 && vLine(px - o, py)) left = px - o; if (right < 0 && vLine(px + o, py)) right = px + o; }
+    if (top < 0 || bot < 0 || left < 0 || right < 0) return null;
+    const bw = (right - left) / k, bh = (bot - top) / k;
+    const ar = bw / bh;
+    if (bw < 6 || bh < 6 || bw > half * 2 || bh > half * 2 || ar < 0.45 || ar > 2.2) return null; // 칸 같지 않으면 포기
+    return { x: ox + left / k, y: oy + top / k, w: bw, h: bh };
   }
   private async placeNote(page: number, x: number, y: number) {
     const text = await this.noteDialog('메모 붙이기', '');
@@ -1539,7 +1588,10 @@ export class Editor {
     // 상황에 따라 뜻이 바뀌는 키만 여기서 처리한다 (나머지는 단축키 목록)
     if (e.ctrlKey || e.metaKey || e.altKey) return false;
     if ((e.key === 'Delete' || e.key === 'Backspace') && this.sel) { e.preventDefault(); this.deleteSel(); return true; }
-    if (e.key === 'Escape') { if (this.sel) { const p = this.sel.page; this.sel = null; this.more = []; this.paintPage(p); this.renderProps(); } else if (this.tool !== 'select' && this.tool !== 'aselect') this.setTool(this.tab === 'annot' ? 'aselect' : 'select'); this.app.updateStatus(); return true; }
+    if (e.key === 'Escape') {
+      if (this.tool === 'addText' || this.tool === 'check') { if (this.sel) { const p = this.sel.page; this.sel = null; this.more = []; this.paintPage(p); } this.setTool('select'); this.app.updateStatus(); return true; }
+      if (this.sel) { const p = this.sel.page; this.sel = null; this.more = []; this.paintPage(p); this.renderProps(); } else if (this.tool !== 'select' && this.tool !== 'aselect') this.setTool(this.tab === 'annot' ? 'aselect' : 'select'); this.app.updateStatus(); return true;
+    }
     if (e.key === 'Enter' && this.sel?.kind === 'run') { e.preventDefault(); this.openRunEditor(this.sel.page, this.sel.run); return true; }
     if (this.sel && this.sel.kind !== 'annot' && e.key.startsWith('Arrow')) {
       e.preventDefault();

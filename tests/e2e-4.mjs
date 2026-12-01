@@ -111,7 +111,9 @@ console.log('편집 칸이 열리면 선택 표시 없음');
 await page.click('.rt[data-tool="addText"]');
 await page.mouse.click(...at(330, 700)); await page.waitForSelector('textarea.ed-text.new');
 await page.keyboard.type('dddd'); await page.keyboard.press('Enter'); await page.waitForTimeout(900);
-ok(await ev(() => window.__app.editor.tool) === 'select', '글자 넣은 뒤 선택 도구');
+ok(await ev(() => window.__app.editor.tool) === 'addText', '글자 넣은 뒤 계속 글자 추가 도구(연속 입력)');
+await page.keyboard.press('Escape'); await page.waitForTimeout(200); // 연속 입력 끝내고 선택 도구로
+ok(await ev(() => window.__app.editor.tool) === 'select', 'Esc로 선택 도구');
 const run = (await ev(async () => (await window.__app.engine.call('textRuns', [window.__app.doc.id, window.__app.view.pages[0].key])).find(r => r.text === 'dddd')));
 await page.mouse.dblclick(...at(run.rect.x + 4, run.rect.y + run.rect.h / 2)); await page.waitForSelector('textarea.ed-text');
 const ta = await page.locator('textarea.ed-text').boundingBox();

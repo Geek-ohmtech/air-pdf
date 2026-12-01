@@ -770,7 +770,7 @@ export class PdfEngine {
   textRuns(docId: number, key: number): TextRun[] {
     const d = this.D(docId); const pc = this.pageByKey(d, key); pc.pinned = true;
     const tp = this.textPage(pc);
-    type Item = { o: number; text: string; m: M6; size: number; vs: number; ang: number; font: number; fname: string; color: number[]; mode: number; b: number[]; ox: number; oy: number; left: number; right: number };
+    type Item = { o: number; text: string; raw: string | null; m: M6; size: number; vs: number; ang: number; font: number; fname: string; color: number[]; mode: number; b: number[]; ox: number; oy: number; left: number; right: number };
     const items: Item[] = [];
     const names = new Map<number, string>();
     const fname = (f: number): string => { const had = names.get(f); if (had !== undefined) return had; const n = this.fontName(f).replace(/^[A-Z]{6}\+/, '').replace(/[,-](Regular|Roman|Normal)$/i, ''); names.set(f, n); return n; };
@@ -789,7 +789,9 @@ export class PdfEngine {
       if (t !== OBJ_TEXT) return;
       const text = this.objText(o, tp);
       if (!text || !text.trim()) return;
-      if (!fm && this.P.FPDFPageObj_CountMarks(o) && this.metaOf(o)?.t === 'tb') return; // 글상자 글자는 글상자로 수정한다
+      const mt = this.P.FPDFPageObj_CountMarks(o) ? this.metaOf(o) : null;
+      if (!fm && mt?.t === 'tb') return; // 글상자 글자는 글상자로 수정한다
+      const raw: string | null = mt?.t === 'addtext' ? mt.s : null;
       let b = this.objBounds(o); if (!b) return;
       let m = this.objMatrix(o);
       if (fm) { m = mul(m, fm); b = this.mapBounds(b, fm); }
@@ -797,7 +799,7 @@ export class PdfEngine {
       const [ox, oy] = frame(ang, m[4], m[5]);
       const xs = [[b[0], b[1]], [b[2], b[3]], [b[0], b[3]], [b[2], b[1]]].map(([x, y]) => frame(ang, x, y)[0]);
       const font = this.P.FPDFTextObj_GetFont(o);
-      items.push({ o, text, m, size, vs: size * Math.hypot(m[2], m[3]), ang, font, fname: fname(font), color: this.objColor(o), mode: this.P.FPDFTextObj_GetTextRenderMode(o), b, ox, oy, left: Math.min(...xs), right: Math.max(...xs) });
+      items.push({ o, text, raw, m, size, vs: size * Math.hypot(m[2], m[3]), ang, font, fname: fname(font), color: this.objColor(o), mode: this.P.FPDFTextObj_GetTextRenderMode(o), b, ox, oy, left: Math.min(...xs), right: Math.max(...xs) });
     });
     const rules = this.verticalRules(pc);
     // 1) 같은 기울기·같은 기준선끼리 한 줄로 모은다 (내용 순서가 뒤섞여 있어도 화면 위치로)
@@ -880,7 +882,7 @@ export class PdfEngine {
     const ip = this.malloc(4); this.P.FPDFFont_GetItalicAngle(f.font, ip); const italic = this.M.HEAP32[ip >> 2] !== 0 || /Italic|Oblique/i.test(name); this.free(ip);
     const [ox, oy] = ap(pc.m, f.m[4], f.m[5]);
     return {
-      objs: items.map((i: any) => i.o), text: text.replace(/\s+$/, ''), rect: this.toDisp(pc, l, b, r, t),
+      objs: items.map((i: any) => i.o), text: (items.find((i: any) => i.raw != null)?.raw ?? text).replace(/\s+$/, ''), rect: this.toDisp(pc, l, b, r, t),
       inForm: items.some((i: any) => pc.nested?.has(i.o)),
       size: Math.round(f.vs * 10) / 10, color: toHex(f.color[0], f.color[1], f.color[2]),
       font: name.replace(/^[A-Z]{6}\+/, ''), bold: weight >= 600 || /Bold|Black|Heavy|Semibold|Demi/i.test(name),
@@ -945,8 +947,10 @@ export class PdfEngine {
       this.P.FPDFPage_InsertObjectAtIndex(pc.page, o, at);
       added.push({ h: o, idx: at });
     };
+    const tagLine = (line: string, start: number) => { if (added.length > start && (/ {2,}/.test(line) || /^ /.test(line))) this.setObjMeta(d, added[start].h, { t: 'addtext', s: line }); };
     lines.forEach((line, i) => {
       if (!line && lines.length > 1) return;
+      const lineStart = added.length;
       const dy = i * vs * 1.25;
       let ox = m[4] - ux * dy, oy = m[5] - uy * dy;
       if (pieceFonts) {
@@ -968,6 +972,7 @@ export class PdfEngine {
           const adv = this.advance(d, pc2.font, size, pc2.text);
           ox += m[0] * adv; oy += m[1] * adv;
         }
+        tagLine(line, lineStart);
         return;
       }
       // 원래 글꼴에 공백 글자가 없으면 낱말마다 객체를 나눠 놓는다
@@ -988,6 +993,7 @@ export class PdfEngine {
           if (b) { const proj = [[b[0], b[1]], [b[2], b[3]], [b[0], b[3]], [b[2], b[1]]].map(([x, y]) => (x - ox) * dx + (y - oy) * dyv); const adv = Math.max(...proj); ox += dx * adv; oy += dyv * adv; }
         }
       }
+      tagLine(line, lineStart);
     });
     this.touch(pc);
     return { key, gen: this.gen(d, key), removed, added, substituted: !reuse, also };
@@ -1282,6 +1288,8 @@ export class PdfEngine {
       else if (spec.bold) this.fakeBold(o, [R, G, B, 255], spec.size);
       this.P.FPDFPage_InsertObject(pc.page, o);
       added.push({ h: o, idx: this.P.FPDFPage_CountObjects(pc.page) - 1 });
+      // PDFium 글자 추출은 연속 공백을 하나로 합치므로, 그런 줄은 원문을 메타에 적어 수정할 때 되살린다
+      if (/ {2,}/.test(line) || /^ /.test(line)) this.setObjMeta(d, o, { t: 'addtext', s: line });
     });
     this.touch(pc);
     return { key, gen: this.gen(d, key), removed: [], added, substituted: true };
@@ -1427,6 +1435,24 @@ export class PdfEngine {
     const x = Math.min(spec.x, spec.x + spec.w), y = Math.min(spec.y, spec.y + spec.h), w = Math.abs(spec.w), h = Math.abs(spec.h);
     const path = this.addSegPath(pc, this.shapeSegs(spec.kind, x, y, w, h, flip), spec);
     this.setObjMeta(d, path, { t: 'shape', kind: spec.kind, stroke: spec.stroke || '', width: spec.width || 1, fill: spec.fill || '', flip });
+    this.touch(pc);
+    return { key, gen: this.gen(d, key), removed: [], added: [{ h: path, idx: this.P.FPDFPage_CountObjects(pc.page) - 1 }], substituted: false };
+  }
+  /** 체크 표시: 네모 칸 안에 ✓ / ✗ / ● 를 벡터로 넣는다 (rect는 화면 좌표의 칸 영역) */
+  addMark(docId: number, key: number, spec: { kind: 'check' | 'x' | 'fill'; x: number; y: number; w: number; h: number; color: string; width: number }): ObjChange {
+    const d = this.D(docId); const pc = this.pageByKey(d, key);
+    const { x, y, w, h, color } = spec;
+    let path: number;
+    if (spec.kind === 'fill') {
+      path = this.addSegPath(pc, this.shapeSegs('ellipse', x + w * 0.24, y + h * 0.24, w * 0.52, h * 0.52), { fill: color });
+      this.setObjMeta(d, path, { t: 'shape', kind: 'ellipse', stroke: '', width: 0, fill: color, flip: false });
+    } else {
+      const segs: (string | number)[][] = spec.kind === 'check'
+        ? [['M', x + w * 0.15, y + h * 0.52], ['L', x + w * 0.40, y + h * 0.78], ['L', x + w * 0.87, y + h * 0.16]]
+        : [['M', x + w * 0.2, y + h * 0.2], ['L', x + w * 0.8, y + h * 0.8], ['M', x + w * 0.8, y + h * 0.2], ['L', x + w * 0.2, y + h * 0.8]];
+      path = this.addSegPath(pc, segs, { stroke: color, width: spec.width });
+      this.setObjMeta(d, path, { t: 'free', stroke: color, width: spec.width, fill: '' });
+    }
     this.touch(pc);
     return { key, gen: this.gen(d, key), removed: [], added: [{ h: path, idx: this.P.FPDFPage_CountObjects(pc.page) - 1 }], substituted: false };
   }

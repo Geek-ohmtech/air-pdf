@@ -84,6 +84,33 @@ r = (await runs()).find(x => x.text.includes('나중에 꾸밀'));
 ok(r && !/myeongjo/i.test(r.font), '글꼴 바꾸기 되돌리기');
 await page.screenshot({ path: SHOT + '/g1-restyle.png' });
 
+console.log('글자 추가: 연속 입력');
+await page.keyboard.press('Escape'); await page.waitForTimeout(200);
+await page.click('.rt[data-tool="addText"]'); await page.waitForTimeout(150);
+const addText = async (x, y, txt) => { await page.mouse.click(...at(x, y)); await page.waitForSelector('textarea.ed-text.new'); await page.keyboard.type(txt); await page.keyboard.press('Enter'); await page.waitForTimeout(500); };
+await addText(120, 300, '가');
+ok(await ev(() => window.__app.editor.tool) === 'addText', '한 번 넣어도 글자 추가 도구 유지(연속 입력)');
+// 띄어쓰기 여러 개가 수정할 때 하나로 줄지 않는다
+await addText(120, 360, '앞A   뒤B');
+const spRun = await ev(async () => (await window.__app.engine.call('textRuns', [window.__app.doc.id, window.__app.view.pages[0].key])).find(r => r.text.replace(/\s/g,'').includes('앞A뒤B')));
+ok(spRun && /앞A {3}뒤B/.test(spRun.text), '연속 공백 보존(수정 시 1개로 안 줄어듦): ' + JSON.stringify(spRun?.text));
+await addText(120, 330, '나');
+ok(await ev(() => window.__app.editor.tool) === 'addText', '계속 글자 추가 도구');
+await page.keyboard.press('Escape'); await page.waitForTimeout(200);
+ok(await ev(() => window.__app.editor.tool) === 'select', 'Esc로 글자 추가 끝내고 선택 도구로');
+
+console.log('체크 도구: 네모 칸에 ✓');
+await page.click('.rt[data-tool="check"]'); await page.waitForTimeout(150);
+ok(await page.locator('.rb-props .seg .tg').count() >= 3, '표시 종류(✓·✗·●) 선택 단추');
+const beforeCheck = (await objs()).length;
+await page.mouse.click(...at(330, 430)); await page.waitForTimeout(500);
+ok((await objs()).length === beforeCheck + 1, '누르면 체크 표시 하나 추가');
+ok(await ev(() => window.__app.editor.tool) === 'check', '체크도 연속(도구 유지)');
+await page.keyboard.press('Control+z'); await page.waitForTimeout(500);
+ok((await objs()).length === beforeCheck, '체크 되돌리기');
+await page.keyboard.press('Escape'); await page.waitForTimeout(150);
+ok(await ev(() => window.__app.editor.tool) === 'select', '체크도 Esc로 끝내면 선택 도구');
+
 console.log('글상자');
 await page.click('.rt[data-tool="textbox"]');
 await page.mouse.move(...at(320, 520)); await page.mouse.down(); await page.mouse.move(...at(500, 580), { steps: 5 }); await page.mouse.up();

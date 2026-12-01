@@ -79,6 +79,7 @@ export const icons = {
   comments: P('<path d="M3 4h14v9.5H9l-4 3v-3H3z"/>'),
   theme: P('<circle cx="10" cy="10" r="7"/><path d="M10 3v14a7 7 0 000-14z" fill="currentColor"/>'),
   check: P('<path d="M4 10.5l4 4 8-9"/>'),
+  checkbox: P('<rect x="3" y="3" width="14" height="14" rx="2"/><path d="M6 10l3 3 5-6"/>'),
   view: P('<path d="M1.5 10S4.5 4.5 10 4.5 18.5 10 18.5 10 15.5 15.5 10 15.5 1.5 10 1.5 10z"/><circle cx="10" cy="10" r="2.5"/>'),
   edit: P('<path d="M13.5 3.5l3 3-9 9-4 1 1-4z"/>'),
   textbox: P('<rect x="2.5" y="4" width="15" height="12" rx="1.2"/><path d="M5.5 7.5h9M5.5 10h9M5.5 12.5h5.5"/>'),

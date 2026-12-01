@@ -1111,7 +1111,7 @@ export class App {
     S.add(
       tool('select', '선택', 'V'), tool('editText', '글자 수정', 'E'), tool('addText', '글자 추가', 'T'), tool('textbox', '글상자', 'G'),
       tool('image', '이미지', 'I'), tool('table', '표', 'B'), tool('rect', '사각형', 'R'), tool('ellipse', '원', 'O'), tool('line', '선', 'L'),
-      tool('free', '자유선', 'F'), tool('redact', '영역 삭제', 'X'),
+      tool('free', '자유선', 'F'), tool('check', '체크 표시', 'C'), tool('redact', '영역 삭제', 'X'),
       tool('aselect', '주석 선택', 'A', '주석 도구'), tool('highlight', '형광펜', 'H', '주석 도구'), tool('underline', '밑줄', 'U', '주석 도구'),
       tool('strike', '취소선', 'S', '주석 도구'), tool('note', '메모', 'N', '주석 도구'), tool('pen', '펜', 'D', '주석 도구'),
       tool('arect', '사각 표시', 'Shift+R', '주석 도구'), tool('aellipse', '원 표시', 'Shift+O', '주석 도구'),
