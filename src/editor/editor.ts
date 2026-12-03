@@ -821,7 +821,7 @@ export class Editor {
 
   /* ───────────── 원본 글자 수정 ───────────── */
   private fontFor(run: TextRun) { return SERIF.test(run.font) ? '"Noto Serif KR", "Batang", "AppleMyungjo", serif' : '"Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif'; }
-  private placeEditor(page: number, r: Rect, size: number, opts: { font: string; color: string; bold: boolean; text: string; minW?: number }) {
+  private placeEditor(page: number, r: Rect, size: number, opts: { font: string; color: string; bold: boolean; text: string; minW?: number; caretEnd?: boolean }) {
     const pe = this.V.pageEl(page); if (!pe) return null;
     const z = this.V.zoom, p = this.V.pages[page];
     const ta = h('textarea', { class: 'ed-text', spellcheck: 'false', 'aria-label': '글자 입력', wrap: 'off', cols: '1', rows: '1' }) as HTMLTextAreaElement;
@@ -832,8 +832,9 @@ export class Editor {
     ta.addEventListener('input', fit);
     pe.edit.append(ta); fit();
     try { (document as any).fonts?.ready.then(() => { if (ta.isConnected) fit(); }); } catch { /* */ }
-    ta.focus(); ta.select();
-    requestAnimationFrame(() => { if (document.activeElement !== ta) { ta.focus(); ta.select(); } });
+    const caret = () => { if (opts.caretEnd) { const n = ta.value.length; ta.setSelectionRange(n, n); } else ta.select(); };
+    ta.focus(); caret();
+    requestAnimationFrame(() => { if (document.activeElement !== ta) { ta.focus(); caret(); } });
     return ta;
   }
   /** 그 자리의 글자 줄(또는 글상자)을 바로 수정 상태로 연다. 런 정보가 아직 준비 안 됐으면 준비한 뒤 연다
@@ -851,7 +852,7 @@ export class Editor {
     this.commitPending();
     const key = this.V.pages[page].key;
     if (run.angle) toast('기울어진 글자도 수정할 수 있지만 입력 칸은 똑바로 보입니다.', 2200);
-    const ta = this.placeEditor(page, { x: run.rect.x - 2, y: run.rect.y - run.size * 0.12, w: run.rect.w, h: run.rect.h }, run.size, { font: this.fontFor(run), color: run.color, bold: run.bold, text: run.text, minW: run.rect.w + 4 });
+    const ta = this.placeEditor(page, { x: run.rect.x - 2, y: run.rect.y - run.size * 0.12, w: run.rect.w, h: run.rect.h }, run.size, { font: this.fontFor(run), color: run.color, bold: run.bold, text: run.text, minW: run.rect.w + 4, caretEnd: true });
     if (!ta) return;
     ta.classList.add('cover');
     if (run.invisible) { ta.classList.add('ocr'); ta.title = '스캔 글자(OCR)를 고칩니다: 그림 속 글자를 종이색으로 덮고 새 글자를 씁니다'; }
