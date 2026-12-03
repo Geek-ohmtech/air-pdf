@@ -882,7 +882,7 @@ export class PdfEngine {
     const ip = this.malloc(4); this.P.FPDFFont_GetItalicAngle(f.font, ip); const italic = this.M.HEAP32[ip >> 2] !== 0 || /Italic|Oblique/i.test(name); this.free(ip);
     const [ox, oy] = ap(pc.m, f.m[4], f.m[5]);
     return {
-      objs: items.map((i: any) => i.o), text: (items.find((i: any) => i.raw != null)?.raw ?? text).replace(/\s+$/, ''), rect: this.toDisp(pc, l, b, r, t),
+      objs: items.map((i: any) => i.o), text: ((items.length === 1 && items[0].raw != null ? items[0].raw : text) as string).replace(/\s+$/, ''), rect: this.toDisp(pc, l, b, r, t),
       inForm: items.some((i: any) => pc.nested?.has(i.o)),
       size: Math.round(f.vs * 10) / 10, color: toHex(f.color[0], f.color[1], f.color[2]),
       font: name.replace(/^[A-Z]{6}\+/, ''), bold: weight >= 600 || /Bold|Black|Heavy|Semibold|Demi/i.test(name),

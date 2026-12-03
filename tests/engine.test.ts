@@ -135,6 +135,14 @@ await t('글자·표·도형·OCR층 추가', async () => {
   ok(E.pageObjects(id, key0).some(o => o.type === 'path'), '도형 선택 목록');
 });
 
+await t('빈칸 든 추가글자가 옆 글자와 한 줄로 묶여도 옆 글자를 잃지 않음', async () => {
+  const k = E.keys(id)[0];
+  await E.addText(id, k, { x: 100, y: 520, text: '2026     12', size: 14, color: '#111111', font: 'noto-sans' });
+  await E.addText(id, k, { x: 172, y: 520, text: '년', size: 14, color: '#111111', font: 'noto-sans' });
+  const hit = E.textRuns(id, k).find(r => r.text.includes('2026'))!;
+  ok(hit && hit.objs.length >= 2 && hit.text.includes('년'), `묶인 뒤에도 라벨 유지: "${hit?.text}" (객체 ${hit?.objs.length})`);
+});
+
 await t('주석', () => {
   const h = E.addAnnot(id, key0, { subtype: ANNOT.HIGHLIGHT, quads: [{ x: 72, y: 130, w: 120, h: 14 }], color: '#ffd400', opacity: 0.5, contents: '확인 필요' });
   const n = E.addAnnot(id, key0, { subtype: ANNOT.TEXT, point: { x: 400, y: 100 }, contents: '한글 메모입니다', color: '#ffcc00' });

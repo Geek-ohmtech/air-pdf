@@ -422,6 +422,8 @@ body.drop-in-thumbs .dropzone { display: none; }
 .print-opts .row .field.sm { height: 28px; padding: 0 8px; }
 @media print {
   @page { margin: 0; }
+  /* 인쇄 때 색을 그대로 내보낸다 (일부 브라우저·프린터가 흑백으로 바꾸는 것 방지) */
+  #print-root, #print-root img { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
   body { overflow: visible; background: #fff; }
   #app, .toast, .busy, .modal-back, .menu, .dropzone { display: none !important; }
   #print-root { display: block; }
