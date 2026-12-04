@@ -17,6 +17,13 @@ interface Entry { label: string; keys: number[]; undo: () => Promise<boolean | v
 type Sel = { kind: 'run'; page: number; key: number; run: TextRun } | { kind: 'obj'; page: number; key: number; obj: PageObjInfo } | { kind: 'annot'; page: number; key: number; annot: AnnotInfo };
 
 const ANNOT = { TEXT: 1, SQUARE: 5, CIRCLE: 6, HIGHLIGHT: 9, UNDERLINE: 10, STRIKEOUT: 12, INK: 15 };
+
+// 저장해 둔 서명(그림을 PNG로 기억해 다음에 바로 넣는다)
+const SIGN_KEY = 'airpdf.signatures';
+interface SavedSign { id: string; png: string; ar: number }
+function loadSignatures(): SavedSign[] { try { const a = JSON.parse(localStorage.getItem(SIGN_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch { return []; } }
+function saveSignature(s: SavedSign) { try { localStorage.setItem(SIGN_KEY, JSON.stringify([s, ...loadSignatures()].slice(0, 12))); } catch { /* 용량 초과 등 */ } }
+function removeSignature(id: string) { try { localStorage.setItem(SIGN_KEY, JSON.stringify(loadSignatures().filter(x => x.id !== id))); } catch { /* */ } }
 const TOOLS: Record<Tool, { tab: Tab; label: string; icon: IconName; key?: string; hint: string }> = {
   select: { tab: 'edit', label: '선택', icon: 'select', key: 'v', hint: '글자 줄·그림·도형을 눌러 선택하고 끌어서 옮깁니다. 두 번 누르면 글자를 수정합니다. Delete로 삭제합니다.' },
   editText: { tab: 'edit', label: '글자 수정', icon: 'editText', key: 'e', hint: '원본 글자 줄을 누르면 바로 수정할 수 있습니다. Enter로 확정, Shift+Enter 줄바꿈, Esc 취소.' },
@@ -1276,26 +1283,92 @@ export class Editor {
     } catch (e: any) { toast('이미지를 넣지 못했습니다: ' + e.message); }
   }
   private async signature() {
+    type SP = { x: number; y: number; t: number };
     const c = h('canvas', { class: 'sign-pad', width: '1200', height: '420' }) as HTMLCanvasElement;
-    const g = c.getContext('2d')!; g.lineCap = 'round'; g.lineJoin = 'round'; g.lineWidth = 7; g.strokeStyle = '#1b2a6b';
-    let drawing = false, any = false, last: [number, number] = [0, 0];
-    const pt = (e: PointerEvent): [number, number] => { const r = c.getBoundingClientRect(); return [(e.clientX - r.left) * c.width / r.width, (e.clientY - r.top) * c.height / r.height]; };
-    c.addEventListener('pointerdown', e => { drawing = true; any = true; last = pt(e); c.setPointerCapture(e.pointerId); g.beginPath(); g.arc(last[0], last[1], 3.5, 0, 7); g.fillStyle = g.strokeStyle as string; g.fill(); });
-    c.addEventListener('pointermove', e => { if (!drawing) return; const p = pt(e); g.beginPath(); g.moveTo(...last); g.lineTo(...p); g.stroke(); last = p; });
-    c.addEventListener('pointerup', () => drawing = false);
-    const clear = h('button', { class: 'btn sm', type: 'button', onclick: () => { g.clearRect(0, 0, c.width, c.height); any = false; } }, '다시 그리기');
-    const colors = h('div', { class: 'swatches' }, ...['#1b2a6b', '#1a1a1a', '#c0262d'].map(col => h('button', { class: 'sw', type: 'button', style: { background: col }, 'aria-label': '펜 색', onclick: () => { g.strokeStyle = col; } })));
-    const r = await dialog({ title: '서명 그리기', wide: true, body: h('div', { class: 'sign-wrap' }, c, h('div', { class: 'sign-tools' }, colors, clear)), buttons: [{ label: '취소', value: false }, { label: '서명 삽입', value: true, primary: true }] });
-    if (!r?.value || !any) return;
-    // 여백 잘라내기
+    const g = c.getContext('2d', { willReadFrequently: true })!;
+    let color = '#1b2a6b', texture = true;
+    const strokes: SP[][] = []; let cur: SP[] | null = null;
+    const cr = (a: number, b: number, c2: number, d: number, t: number) => { const t2 = t * t, t3 = t2 * t; return 0.5 * (2 * b + (-a + c2) * t + (2 * a - 5 * b + 4 * c2 - d) * t2 + (-a + 3 * b - 3 * c2 + d) * t3); };
+    // 속도가 빠를수록 가늘게 — 자필 펜처럼 굵기를 바꾼다
+    const widthsOf = (s: SP[]) => {
+      const w: number[] = []; const MAX = 10, MIN = 2.6, VREF = 2.6;
+      for (let i = 0; i < s.length; i++) { const a = s[Math.max(0, i - 1)], b = s[i]; const dt = Math.max(1, b.t - a.t); const sp = Math.hypot(b.x - a.x, b.y - a.y) / dt; w[i] = MAX - (MAX - MIN) * Math.min(1, sp / VREF); }
+      for (let i = 1; i < w.length; i++) w[i] = w[i] * 0.4 + w[i - 1] * 0.6; // 부드럽게(보정)
+      for (let i = w.length - 2; i >= 0; i--) w[i] = w[i] * 0.6 + w[i + 1] * 0.4;
+      return w;
+    };
+    const dot = (x: number, y: number, r: number, tex: boolean) => { g.globalAlpha = tex ? 0.9 + Math.random() * 0.1 : 1; g.beginPath(); g.arc(x, y, Math.max(0.6, r), 0, 7); g.fill(); };
+    const paintStroke = (s: SP[], tex: boolean) => {
+      g.fillStyle = color;
+      if (s.length === 1) { dot(s[0].x, s[0].y, 3.2, false); g.globalAlpha = 1; return; }
+      const w = widthsOf(s);
+      for (let i = 0; i < s.length - 1; i++) {
+        const p0 = s[i - 1] || s[i], p1 = s[i], p2 = s[i + 1], p3 = s[i + 2] || s[i + 1];
+        const steps = Math.max(2, Math.round(Math.hypot(p2.x - p1.x, p2.y - p1.y) / 1.6));
+        for (let j = 0; j <= steps; j++) { const t = j / steps; const x = cr(p0.x, p1.x, p2.x, p3.x, t), y = cr(p0.y, p1.y, p2.y, p3.y, t); let r = (w[i] + (w[i + 1] - w[i]) * t) / 2; if (tex) r *= 0.86 + Math.random() * 0.28; dot(x, y, r, tex); }
+      }
+      g.globalAlpha = 1;
+    };
+    const redraw = () => { g.clearRect(0, 0, c.width, c.height); for (const s of strokes) paintStroke(s, texture); if (cur) paintStroke(cur, false); };
+    const pt = (e: PointerEvent): SP => { const r = c.getBoundingClientRect(); return { x: (e.clientX - r.left) * c.width / r.width, y: (e.clientY - r.top) * c.height / r.height, t: performance.now() }; };
+    c.addEventListener('pointerdown', e => { cur = [pt(e)]; try { c.setPointerCapture(e.pointerId); } catch { /* */ } redraw(); });
+    c.addEventListener('pointermove', e => { if (!cur) return; const p = pt(e); const l = cur[cur.length - 1]; if (Math.hypot(p.x - l.x, p.y - l.y) < 1.2) return; cur.push(p); redraw(); });
+    const end = () => { if (cur) { strokes.push(cur); cur = null; redraw(); } };
+    c.addEventListener('pointerup', end); c.addEventListener('pointercancel', end);
+
+    const clear = h('button', { class: 'btn sm', type: 'button', onclick: () => { strokes.length = 0; cur = null; redraw(); } }, '다시 그리기');
+    const colors = h('div', { class: 'swatches' }, ...['#1b2a6b', '#1a1a1a', '#c0262d'].map(col => { const b = h('button', { class: 'sw' + (col === color ? ' on' : ''), type: 'button', style: { background: col }, 'aria-label': '펜 색', onclick: () => { color = col; colors.querySelectorAll('.sw').forEach(s => s.classList.toggle('on', (s as HTMLElement).style.background === col)); redraw(); } }); return b; }));
+    const texBox = h('input', { type: 'checkbox', checked: '' }) as HTMLInputElement;
+    texBox.addEventListener('change', () => { texture = texBox.checked; redraw(); });
+    const rememberBox = h('input', { type: 'checkbox', checked: '' }) as HTMLInputElement;
+
+    // 저장해 둔 서명 목록
+    const savedRow = h('div', { class: 'sign-saved' });
+    const picked = { png: '', ar: 1 };
+    let primaryBtn: HTMLElement | null = null;
+    const renderSaved = () => {
+      const list = loadSignatures();
+      savedRow.textContent = '';
+      if (!list.length) { savedRow.append(h('p', { class: 'empty sm' }, '저장해 둔 서명이 없습니다. 아래에 그린 뒤 “이 서명 기억하기”를 켜고 삽입하면 다음에 바로 쓸 수 있습니다.')); return; }
+      savedRow.append(h('div', { class: 'sign-saved-hd' }, '저장해 둔 서명'));
+      const grid = h('div', { class: 'sign-grid' });
+      for (const sg of list) {
+        const im = h('img', { src: sg.png, alt: '서명', class: 'sign-thumb-img' });
+        const del = h('button', { class: 'tb sm sign-del', type: 'button', title: '삭제', 'aria-label': '이 서명 삭제', onclick: (e: MouseEvent) => { e.stopPropagation(); removeSignature(sg.id); renderSaved(); } }, icon('close'));
+        grid.append(h('button', { class: 'sign-thumb', type: 'button', title: '이 서명 넣기', onclick: () => { picked.png = sg.png; picked.ar = sg.ar; primaryBtn?.click(); } }, im, del));
+      }
+      savedRow.append(grid);
+    };
+    renderSaved();
+
+    const body = h('div', { class: 'sign-wrap' }, savedRow,
+      h('div', { class: 'sign-pad-box' }, c),
+      h('div', { class: 'sign-tools' }, colors,
+        h('label', { class: 'sign-opt' }, texBox, '펜 질감'),
+        h('label', { class: 'sign-opt' }, rememberBox, '이 서명 기억하기'),
+        clear));
+    const r = await dialog({
+      title: '서명', wide: true, body,
+      onOpen: root => { primaryBtn = root.querySelector('.btn.primary'); },
+      buttons: [{ label: '취소', value: false }, { label: '서명 삽입', value: true, primary: true }],
+    });
+    if (!r?.value) return;
+
+    // 저장해 둔 서명을 골랐으면 그걸 넣는다
+    if (picked.png) { const blob = await (await fetch(picked.png)).blob(); await this.insertImage(blob, { widthPt: 150 }); return; }
+    if (!strokes.length) return;
+    // 그린 서명: 여백 잘라 PNG로
     const d = g.getImageData(0, 0, c.width, c.height).data;
     let x0 = c.width, y0 = c.height, x1 = 0, y1 = 0;
     for (let y = 0; y < c.height; y += 2) for (let x = 0; x < c.width; x += 2) if (d[(y * c.width + x) * 4 + 3] > 10) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
-    const pad = 12, cw = x1 - x0 + pad * 2, chh = y1 - y0 + pad * 2;
+    if (x1 <= x0 || y1 <= y0) return;
+    const pad = 14, cw = x1 - x0 + pad * 2, chh = y1 - y0 + pad * 2;
     const out = h('canvas', { width: String(cw), height: String(chh) }) as HTMLCanvasElement;
     out.getContext('2d')!.drawImage(c, x0 - pad, y0 - pad, cw, chh, 0, 0, cw, chh);
+    const png = out.toDataURL('image/png');
+    if (rememberBox.checked) saveSignature({ id: 'sg' + Date.now().toString(36), png, ar: cw / chh });
     const blob: Blob = await new Promise(res => out.toBlob(b => res(b!), 'image/png'));
-    await this.insertImage(blob, { widthPt: 140 });
+    await this.insertImage(blob, { widthPt: 150 });
   }
 
   /* ───────────── 주석 ───────────── */
