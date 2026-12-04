@@ -31,7 +31,7 @@
   },
   "bundle": {
     "active": true,
-    "targets": "all",
+    "targets": ["deb", "rpm", "appimage", "dmg", "app", "nsis"],
     "publisher": "Air PDF",
     "shortDescription": "문서는 가볍게, 작업은 자유롭게 — Air PDF",
     "longDescription": "PDFium 엔진으로 빠르게 열고, 편집 모드에서 원본 글자 수정·주석·표·OCR을 지원하는 PDF 프로그램",
