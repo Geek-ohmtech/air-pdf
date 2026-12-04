@@ -231,6 +231,7 @@ export class Editor {
       P.append(lbl(`${all.length}개 선택됨`));
       if (all.every(x => x.kind === 'run')) P.append(color('글자 색', '', c => this.styleMany({ color: c }), 'text'), boldBtn(false, () => this.styleMany({ bold: true })));
       else if (all.every(x => x.kind === 'obj' && ['shape', 'free', 'path'].includes(x.obj.type))) P.append(color('선 색', '', c => this.setShape({ stroke: c })), num('굵기', this.props.width, 0.25, 30, 0.25, n => this.setShape({ width: n })));
+      P.append(h('button', { class: 'btn sm', type: 'button', title: '정렬: 고른 객체들을 서로 기준으로 맞추기', onclick: (e: MouseEvent) => this.alignMenu(e) }, icon('alignLeft'), '정렬 ▾'));
       P.append(h('button', { class: 'btn sm', type: 'button', title: '겹친 순서', onclick: (e: MouseEvent) => this.arrangeMenu(e) }, icon('layers'), '순서 ▾'));
       P.append(h('button', { class: 'btn sm danger-ghost', type: 'button', onclick: () => this.deleteSel() }, icon('trash'), '모두 삭제'));
       return;
@@ -286,6 +287,7 @@ export class Editor {
       cb.addEventListener('change', () => { this.props.keepRatio = (cb as HTMLInputElement).checked; });
       P.append(lbl('이미지'), h('label', { class: 'chk', title: '모서리 손잡이로 크기를 바꿀 때 가로세로 비율 유지 (Shift를 누르면 반대로)' }, cb, ' 비율 유지'));
     }
+    if (s && s.kind !== 'annot') P.append(h('button', { class: 'btn sm', type: 'button', title: '정렬: 페이지 기준으로 맞추기 (여러 개 고르면 서로 기준)', onclick: (e: MouseEvent) => this.alignMenu(e) }, icon('alignHCenter'), '정렬 ▾'));
     if (s && s.kind !== 'annot') P.append(h('button', { class: 'btn sm', type: 'button', title: '겹친 순서: 앞으로 가져오기·뒤로 보내기', onclick: (e: MouseEvent) => this.arrangeMenu(e) }, icon('layers'), '순서 ▾'));
     if (s) P.append(h('button', { class: 'btn sm danger-ghost', type: 'button', onclick: () => this.deleteSel() }, icon('trash'), '삭제'));
   }
@@ -1035,6 +1037,69 @@ export class Editor {
       this.changed(key);
       this.sel = keep; this.more = keepMore; this.paintPage(s.page);
     }
+  }
+  /** 정렬 메뉴 열기. 여러 개면 서로 기준(선택 영역), 하나면 페이지 기준으로 맞춘다 */
+  alignMenu(ev: MouseEvent) {
+    const r = (ev.currentTarget as HTMLElement).getBoundingClientRect();
+    const n = this.allSel().filter(x => x.kind !== 'annot').length;
+    const items: Parameters<typeof menu>[1] = [
+      { label: '왼쪽 맞춤', icon: 'alignLeft', action: () => this.alignSel('left') },
+      { label: '가로 가운데 맞춤', icon: 'alignHCenter', action: () => this.alignSel('hcenter') },
+      { label: '오른쪽 맞춤', icon: 'alignRight', action: () => this.alignSel('right') },
+      '-',
+      { label: '위 맞춤', icon: 'alignTop', action: () => this.alignSel('top') },
+      { label: '세로 가운데 맞춤', icon: 'alignVCenter', action: () => this.alignSel('vcenter') },
+      { label: '아래 맞춤', icon: 'alignBottom', action: () => this.alignSel('bottom') },
+    ];
+    if (n >= 3) items.push('-',
+      { label: '가로 고르게 벌리기', icon: 'distH', action: () => this.alignSel('hdist') },
+      { label: '세로 고르게 벌리기', icon: 'distV', action: () => this.alignSel('vdist') });
+    menu({ x: r.left, y: r.bottom + 4 }, items);
+  }
+  /** 고른 객체들을 맞춘다 (주석 제외: 이동과 같은 대상) */
+  private async alignSel(mode: 'left' | 'hcenter' | 'right' | 'top' | 'vcenter' | 'bottom' | 'hdist' | 'vdist') {
+    const items = this.allSel().filter(x => x.kind !== 'annot');
+    if (!items.length) { toast('정렬할 객체를 고르세요.'); return; }
+    const dist = mode === 'hdist' || mode === 'vdist';
+    if (dist && items.length < 3) { toast('고르게 벌리려면 3개 이상 골라야 합니다.'); return; }
+    const page = items[0].page, key = items[0].key, id = this.doc.id;
+    const rects = items.map(x => this.rectOf(x));
+    const L = Math.min(...rects.map(r => r.x)), R = Math.max(...rects.map(r => r.x + r.w));
+    const T = Math.min(...rects.map(r => r.y)), B = Math.max(...rects.map(r => r.y + r.h));
+    let bL = L, bR = R, bT = T, bB = B;
+    if (items.length === 1) { const p = this.V.pages[page]; bL = 0; bT = 0; bR = p.w; bB = p.h; } // 하나면 페이지 기준
+    const cx = (bL + bR) / 2, cy = (bT + bB) / 2;
+    const deltas = rects.map(() => ({ dx: 0, dy: 0 }));
+    if (!dist) {
+      rects.forEach((r, i) => {
+        if (mode === 'left') deltas[i].dx = bL - r.x;
+        else if (mode === 'right') deltas[i].dx = bR - (r.x + r.w);
+        else if (mode === 'hcenter') deltas[i].dx = cx - (r.x + r.w / 2);
+        else if (mode === 'top') deltas[i].dy = bT - r.y;
+        else if (mode === 'bottom') deltas[i].dy = bB - (r.y + r.h);
+        else if (mode === 'vcenter') deltas[i].dy = cy - (r.y + r.h / 2);
+      });
+    } else {
+      // 고르게 벌리기: 양 끝은 그대로 두고 사이 간격을 같게 (물체 크기를 뺀 빈 공간을 고르게 나눔)
+      const horiz = mode === 'hdist';
+      const sz = (r: Rect) => horiz ? r.w : r.h;
+      const order = rects.map((_, i) => i).sort((a, b) => horiz ? (rects[a].x + rects[a].w / 2) - (rects[b].x + rects[b].w / 2) : (rects[a].y + rects[a].h / 2) - (rects[b].y + rects[b].h / 2));
+      const span = horiz ? (R - L) : (B - T);
+      const gap = (span - order.reduce((s, i) => s + sz(rects[i]), 0)) / (order.length - 1);
+      let cur = horiz ? L : T;
+      for (const i of order) { const r = rects[i]; if (horiz) deltas[i].dx = cur - r.x; else deltas[i].dy = cur - r.y; cur += sz(r) + gap; }
+    }
+    const handlesOf = (x: Sel) => x.kind === 'run' ? x.run.objs : x.kind === 'obj' ? (x.obj.objs || [x.obj.h]) : [];
+    const moves = items.map((x, i) => ({ objs: handlesOf(x), dx: deltas[i].dx, dy: deltas[i].dy }))
+      .filter(m => m.objs.length && (Math.abs(m.dx) > 0.01 || Math.abs(m.dy) > 0.01));
+    if (!moves.length) return;
+    const gen = await this.E.call<number>('pageGen', [id, key]);
+    const apply = async (sign: number) => { for (const m of moves) await this.E.call('transformObjs', [id, key, gen, m.objs, sign * m.dx, sign * m.dy]); };
+    await apply(1);
+    items.forEach((x, i) => { const r = this.rectOf(x); r.x += deltas[i].dx; r.y += deltas[i].dy; });
+    const keep = this.sel, keepMore = this.more;
+    this.push({ label: '정렬', keys: [key], undo: () => apply(-1), redo: () => apply(1) });
+    this.changed(key); this.sel = keep; this.more = keepMore; this.paintPage(page); this.renderProps();
   }
   /** 겹친 순서 바꾸기 (선택한 것 모두) */
   async arrange(how: 'front' | 'back' | 'forward' | 'backward') {

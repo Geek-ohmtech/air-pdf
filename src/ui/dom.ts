@@ -86,6 +86,14 @@ export const icons = {
   free: P('<path d="M3 14c2-6 4.5-8 6-6s0 5 2 6 4-3 6-7"/>'),
   compress: P('<path d="M10 2.5v5M7.5 5L10 7.5 12.5 5M10 17.5v-5M7.5 15l2.5-2.5 2.5 2.5"/><path d="M3 10h14"/>'),
   fit: P('<path d="M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4"/><rect x="7" y="7" width="6" height="6" rx=".5"/>'),
+  alignLeft: P('<path d="M3 2.5v15"/><rect x="5" y="5" width="11" height="3" rx=".6" fill="currentColor" stroke="none"/><rect x="5" y="12" width="7" height="3" rx=".6" fill="currentColor" stroke="none"/>'),
+  alignHCenter: P('<path d="M10 2.5v15"/><rect x="4" y="5" width="12" height="3" rx=".6" fill="currentColor" stroke="none"/><rect x="6.5" y="12" width="7" height="3" rx=".6" fill="currentColor" stroke="none"/>'),
+  alignRight: P('<path d="M17 2.5v15"/><rect x="4" y="5" width="11" height="3" rx=".6" fill="currentColor" stroke="none"/><rect x="8" y="12" width="7" height="3" rx=".6" fill="currentColor" stroke="none"/>'),
+  alignTop: P('<path d="M2.5 3h15"/><rect x="5" y="5" width="3" height="11" rx=".6" fill="currentColor" stroke="none"/><rect x="12" y="5" width="3" height="7" rx=".6" fill="currentColor" stroke="none"/>'),
+  alignVCenter: P('<path d="M2.5 10h15"/><rect x="5" y="4" width="3" height="12" rx=".6" fill="currentColor" stroke="none"/><rect x="12" y="6.5" width="3" height="7" rx=".6" fill="currentColor" stroke="none"/>'),
+  alignBottom: P('<path d="M2.5 17h15"/><rect x="5" y="4" width="3" height="11" rx=".6" fill="currentColor" stroke="none"/><rect x="12" y="8" width="3" height="7" rx=".6" fill="currentColor" stroke="none"/>'),
+  distH: P('<rect x="3" y="4" width="2.6" height="12" rx=".6" fill="currentColor" stroke="none"/><rect x="8.7" y="4" width="2.6" height="12" rx=".6" fill="currentColor" stroke="none"/><rect x="14.4" y="4" width="2.6" height="12" rx=".6" fill="currentColor" stroke="none"/>'),
+  distV: P('<rect x="4" y="3" width="12" height="2.6" rx=".6" fill="currentColor" stroke="none"/><rect x="4" y="8.7" width="12" height="2.6" rx=".6" fill="currentColor" stroke="none"/><rect x="4" y="14.4" width="12" height="2.6" rx=".6" fill="currentColor" stroke="none"/>'),
 };
 export type IconName = keyof typeof icons;
 export function icon(name: IconName) { const s = document.createElement('span'); s.className = 'ico'; s.innerHTML = icons[name]; return s; }
