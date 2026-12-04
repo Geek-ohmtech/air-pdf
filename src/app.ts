@@ -16,6 +16,8 @@ export interface DocState {
   outline?: OutlineItem[]; view?: { zoom: number; fit: 'width' | 'page' | null; top: number; left: number; current: number }; editorState?: any;
 }
 type Mode = 'view' | 'edit';
+declare const __APP_VERSION__: string;
+const APP_VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '';
 const PREF = 'airpdf.prefs';
 export const fmtSize = (n: number) => n < 1048576 ? `${Math.max(1, Math.round(n / 1024))}KB` : `${(n / 1048576).toFixed(2)}MB`;
 
@@ -38,7 +40,7 @@ export class App {
   private searchInput!: HTMLInputElement; private saveBtn!: HTMLButtonElement; private modeBtns!: HTMLElement;
   private hits: SearchHit[] = []; private hitByPage = new Map<number, SearchHit[]>(); private hitIdx = -1; private lastQuery = '';
   private searchOpts = { matchCase: false, wholeWord: false };
-  prefs: { theme: string; spread: boolean; night: boolean; sidebar: boolean; author: string; shortcuts?: Record<string, string[]>; autoUpdate?: boolean; accent?: string; scanSuggest?: boolean; scanDefault?: { correct: boolean; ocr: boolean }; recent?: { on: boolean; days: number; max: number }; printerAsked?: boolean; print?: { fit: 'fit' | 'actual'; color: 'color' | 'gray' | 'bw'; quality: 'std' | 'high' } } = { theme: 'system', spread: false, night: false, sidebar: true, author: '' };
+  prefs: { theme: string; spread: boolean; night: boolean; sidebar: boolean; author: string; shortcuts?: Record<string, string[]>; autoUpdate?: boolean; accent?: string; scanSuggest?: boolean; scanDefault?: { correct: boolean; ocr: boolean }; recent?: { on: boolean; days: number; max: number }; printerAsked?: boolean; print?: { fit: 'fit' | 'actual'; color: 'color' | 'gray' | 'bw'; quality: 'std' | 'high' }; themeIntroVersion?: string } = { theme: 'system', spread: false, night: false, sidebar: true, author: '' };
 
   constructor(engine: EngineClient, platform: Platform) {
     this.engine = engine; this.platform = platform;
@@ -114,7 +116,18 @@ export class App {
     this.updateStatus();
     if (platform.checkUpdate && this.prefs.autoUpdate !== false) setTimeout(() => this.checkUpdate(false), 4000);
     if (platform.printer && (!platform.tabs || platform.tabs.label === 'main')) setTimeout(() => this.offerPrinter(), 2500);
+    setTimeout(() => this.maybeThemeIntro(), 900);
   }
+  /** 처음 실행하거나 새 버전으로 올라온 뒤 첫 실행이면 테마 고르는 창을 한 번 띄운다 (건너뛰면 기존 테마 유지) */
+  private async maybeThemeIntro() {
+    if (!APP_VERSION || this.platform.kind === 'web') return; // 설치판에서만 (웹은 방문마다 떠서 번거로움)
+    if (this.prefs.themeIntroVersion === APP_VERSION) return; // 이 버전에서는 이미 안내함
+    if (document.querySelector('.modal-back')) { setTimeout(() => this.maybeThemeIntro(), 1500); return; } // 다른 창이 열려 있으면 조금 뒤에
+    const first = !this.prefs.themeIntroVersion;
+    this.prefs.themeIntroVersion = APP_VERSION; this.savePrefs(); // 한 번만 뜨도록 먼저 기록
+    await this.themeDialog(first ? 'welcome' : 'update');
+  }
+
   /* ───────────── 탐색기에서 넘어온 일 ───────────── */
   private batchBuf: { mode: BatchMode; files: OpenedFile[] } | null = null; private batchT = 0; private batchDone: (() => void) | null = null;
   /** 여러 파일을 선택해 탐색기 메뉴를 누르면 파일마다 따로 들어오므로, 잠깐 모았다가 한 번에 처리한다 */
@@ -232,23 +245,28 @@ export class App {
     const a = this.prefs.accent || 'air';
     if (a === 'blue') el.removeAttribute('data-accent'); else el.setAttribute('data-accent', a);
   }
-  /** 테마: 밝기 + 강조색. 선택하는 즉시 바뀌고, 취소하면 되돌린다 */
-  async themeDialog() {
+  /** 테마: 밝기 + 강조색. 선택하는 즉시 바뀌고, 취소/건너뛰면 되돌린다.
+   *  intro가 'welcome'·'update'면 최초/업데이트 안내용으로, 건너뛰기 단추를 보인다. */
+  async themeDialog(intro?: 'welcome' | 'update') {
     const before = { theme: this.prefs.theme, accent: this.prefs.accent };
     const body = h('div', { class: 'form' });
     const draw = () => {
       body.innerHTML = '';
+      if (intro) body.append(h('p', { class: 'hint' }, intro === 'welcome'
+        ? 'Air PDF에 오신 걸 환영합니다. 먼저 마음에 드는 테마를 골라 보세요. 나중에 설정에서 언제든 바꿀 수 있습니다.'
+        : `새 버전으로 업데이트됐습니다. 테마가 늘었어요 — 원하는 색으로 바꿔 보세요. 그대로 쓰려면 “건너뛰기”를 누르세요.`));
       const modes: [string, string, string][] = [['system', '시스템 설정 따르기', 'linear-gradient(90deg,#f4f5f8 50%,#1d2027 50%)'], ['light', '밝게', '#f4f5f8'], ['dark', '어둡게', '#1d2027']];
       body.append(h('label', { class: 'lbl' }, '화면 밝기'), h('div', { class: 'theme-row' }, ...modes.map(([v, l, bg]) =>
         h('button', { class: 'theme-opt', type: 'button', 'aria-pressed': String(this.prefs.theme === v), onclick: () => { this.prefs.theme = v; this.applyTheme(); draw(); } }, h('span', { class: 'theme-mode', style: { background: bg } }), l))));
       const dark = document.documentElement.getAttribute('data-theme') === 'dark' || (this.prefs.theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
       body.append(h('label', { class: 'lbl' }, '강조색'), h('div', { class: 'theme-row' }, ...Object.entries(THEMES).map(([k, v]: [string, any]) =>
         h('button', { class: 'theme-opt', type: 'button', 'aria-pressed': String((this.prefs.accent || 'air') === k), onclick: () => { this.prefs.accent = k; this.applyTheme(); draw(); } }, h('span', { class: 'theme-dot', style: { background: dark ? v.dark : v.light } }), v.name))));
-      body.append(h('p', { class: 'hint' }, '편집 모드의 주황색 띠는 “고치는 중”을 알리는 표시라 그대로 둡니다.'));
+      body.append(h('p', { class: 'hint' }, '고른 강조색이 보기·편집 모드 전체에 똑같이 적용됩니다.'));
     };
     draw();
-    const r = await dialog({ title: '테마', body, wide: true, buttons: [{ label: '취소', value: false }, { label: '적용', value: true, primary: true }] });
-    if (r?.value) this.savePrefs(); else { this.prefs.theme = before.theme; this.prefs.accent = before.accent; this.applyTheme(); }
+    const cancelLabel = intro ? '건너뛰기' : '취소';
+    const r = await dialog({ title: intro === 'welcome' ? '환영합니다 — 테마 고르기' : intro === 'update' ? '테마 고르기' : '테마', body, wide: true, buttons: [{ label: cancelLabel, value: false }, { label: '적용', value: true, primary: true }] });
+    if (r?.value) this.savePrefs(); else { this.prefs.theme = before.theme; this.prefs.accent = before.accent; this.applyTheme(); if (intro) this.savePrefs(); }
   }
   /** 설정: 자주 바꾸는 것들을 한곳에 */
   async settings() {

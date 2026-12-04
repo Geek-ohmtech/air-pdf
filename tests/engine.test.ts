@@ -434,6 +434,21 @@ await t('겹친 순서 바꾸기', async () => {
   ok(order().join() === '#00ff00,#ff0000,#0000ff', '한 단계 뒤로: 겹친 파랑 밑으로 → ' + order().join());
 });
 
+await t('객체 묶기 / 풀기 (메타에 묶음 번호)', () => {
+  const id = E.open(makeDoc()).docId!; const k = E.keys(id)[0];
+  const a = E.addShape(id, k, { kind: 'rect', x: 80, y: 400, w: 60, h: 40, stroke: '#111', width: 1 }).added[0].h;
+  const b = E.addShape(id, k, { kind: 'rect', x: 200, y: 400, w: 60, h: 40, stroke: '#111', width: 1 }).added[0].h;
+  const gOf = (h: number) => E.pageObjects(id, k).find(o => (o.objs || [o.h]).includes(h))?.meta?.g || 0;
+  ok(!gOf(a) && !gOf(b), '처음엔 묶음 없음');
+  const res = E.setGroup(id, k, [a, b], 777);
+  ok(gOf(a) === 777 && gOf(b) === 777, '같은 묶음 번호가 달림');
+  ok(E.pageObjects(id, k).find(o => (o.objs || [o.h]).includes(a))?.meta?.kind === 'rect', '묶어도 도형 정보(kind) 유지');
+  E.setGroup(id, k, [a, b], 0);
+  ok(!gOf(a) && !gOf(b), '풀면 묶음 번호 사라짐');
+  E.restoreGroup(id, k, res.before);
+  ok(!gOf(a) && !gOf(b), '되돌리기(원래 묶음 없음 상태)로 복원');
+});
+
 await t('굵게·기울임·밑줄 켜고 끄기 (해제 포함)', () => {
   const id = E.open(makeDoc()).docId!; const k = E.keys(id)[0];
   const first = () => E.textRuns(id, k)[0];

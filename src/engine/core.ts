@@ -784,21 +784,26 @@ export class PdfEngine {
   underlineObjs(docId: number, key: number, objs: number[], on: boolean): ObjChange {
     const d = this.D(docId); const pc = this.pageByKey(d, key); this.assertOwned(pc, objs);
     this.liftObjs(d, pc, objs);
-    // 글줄의 페이지 좌표 테두리와 색
-    let L = Infinity, B = Infinity, R = -Infinity, T = -Infinity;
-    for (const o of objs) { const b = this.objBounds(o); if (b) { L = Math.min(L, b[0]); B = Math.min(B, b[1]); R = Math.max(R, b[2]); T = Math.max(T, b[3]); } }
+    // 글줄의 가로 범위와, 글자 행렬에서 읽은 기준선(baseline) 높이·글자 크기
+    let L = Infinity, R = -Infinity, baseY = Infinity, vsize = 0;
+    for (const o of objs) {
+      const b = this.objBounds(o); if (b) { L = Math.min(L, b[0]); R = Math.max(R, b[2]); }
+      const m = this.objMatrix(o); baseY = Math.min(baseY, m[5]); vsize = Math.max(vsize, this.fontSize(o) * Math.hypot(m[2], m[3]));
+    }
+    if (!vsize) vsize = this.fontSize(objs[0]) || 12;
+    const yU = baseY - vsize * 0.13; // 기준선 바로 아래(글자에 붙게)
     const gen = this.gen(d, key);
     if (!on) {
       const removed: { h: number; idx: number }[] = [];
       const hits: number[] = [];
-      this.walk(pc, (o, t) => { if (t === OBJ_PATH && this.P.FPDFPageObj_CountMarks(o) && this.metaOf(o)?.t === 'uline') { const b = this.objBounds(o); if (b && b[0] < R - 0.5 && b[2] > L + 0.5 && b[3] <= B + (T - B) * 0.5 + 1 && b[3] > B - (T - B) * 1.1) hits.push(o); } }, false);
+      // 이 글줄의 기준선 근처(±글자높이)에 걸친 우리 밑줄 선을 찾아 지운다
+      this.walk(pc, (o, t) => { if (t === OBJ_PATH && this.P.FPDFPageObj_CountMarks(o) && this.metaOf(o)?.t === 'uline') { const b = this.objBounds(o); if (b && b[0] < R - 0.5 && b[2] > L + 0.5 && b[3] > yU - vsize * 0.5 && b[3] < yU + vsize * 0.6) hits.push(o); } }, false);
       for (const o of hits) removed.push({ h: o, idx: this.objIndex(pc, o) });
       for (const o of hits) this.P.FPDFPage_RemoveObject(pc.page, o);
       this.touch(pc);
       return { key, gen, removed, added: [], substituted: false };
     }
-    const size = T - B || this.fontSize(objs[0]);
-    const yU = B - size * 0.12; // 기준선 바로 아래
+    const size = vsize;
     const col = this.objColor(objs[0]);
     const path = this.P.FPDFPageObj_CreateNewPath(L, yU);
     this.P.FPDFPath_LineTo(path, R, yU);
@@ -1640,6 +1645,25 @@ export class PdfEngine {
   private removeMeta(o: number) {
     const n = this.P.FPDFPageObj_CountMarks(o);
     for (let i = n - 1; i >= 0; i--) { const mk = this.P.FPDFPageObj_GetMark(o, i); const nb = this.malloc(64), lp = this.malloc(4); this.P.FPDFPageObjMark_GetName(mk, nb, 64, lp); const name = this.M.UTF16ToString(nb); this.free(nb); this.free(lp); if (name === 'AirPDF') this.P.FPDFPageObj_RemoveMark(o, mk); }
+  }
+  /** 고른 객체들에 묶음 번호(g)를 달거나(gid>0) 뗀다(gid=0). 되돌리기용 이전 값 반환 */
+  setGroup(docId: number, key: number, objs: number[], gid: number): { before: { h: number; g: number }[] } {
+    const d = this.D(docId); const pc = this.pageByKey(d, key); this.assertOwned(pc, objs);
+    const before = objs.map(o => ({ h: o, g: this.metaOf(o)?.g || 0 }));
+    for (const o of objs) this.writeGroup(d, o, gid);
+    this.touch(pc);
+    return { before };
+  }
+  restoreGroup(docId: number, key: number, before: { h: number; g: number }[]) {
+    const d = this.D(docId); const pc = this.pageByKey(d, key);
+    for (const { h, g } of before) this.writeGroup(d, h, g);
+    this.touch(pc); return true;
+  }
+  private writeGroup(d: DocCtx, o: number, gid: number) {
+    const m = this.metaOf(o) || {};
+    this.removeMeta(o);
+    const nm: any = { ...m }; if (gid) nm.g = gid; else delete nm.g;
+    if (Object.keys(nm).length) this.setObjMeta(d, o, nm);
   }
   private pathStyleOf(o: number) {
     const p = this.malloc(36);
