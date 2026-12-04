@@ -107,6 +107,33 @@ ok((await objs()).length === n0 - 2, '고른 2개를 한 번에 지움');
 await page.keyboard.press('Control+z'); await page.waitForTimeout(800);
 ok((await objs()).length === n0, '한 번에 되돌림');
 
+console.log('Ctrl+클릭 다중 선택 · Shift 끌기 수평·수직 고정 · A=선택 도구');
+await page.click('.rt[data-tool="select"]'); await page.mouse.click(...at(560, 820)); await page.waitForTimeout(150);
+shapes = (await objs()).filter(o => o.type === 'shape' && o.meta.kind === 'rect');
+await page.mouse.click(...at(shapes[0].rect.x + 1, shapes[0].rect.y + 20));
+await page.keyboard.down('Control'); await page.mouse.click(...at(shapes[1].rect.x + 1, shapes[1].rect.y + 20)); await page.keyboard.up('Control');
+await page.waitForTimeout(250);
+ok(await ev(() => window.__app.editor.allSel().length) === 2, 'Ctrl+클릭으로도 2개 고름');
+// Ctrl+클릭으로 고른 것을 다시 눌러 빼기
+await page.keyboard.down('Control'); await page.mouse.click(...at(shapes[1].rect.x + 1, shapes[1].rect.y + 20)); await page.keyboard.up('Control');
+await page.waitForTimeout(250);
+ok(await ev(() => window.__app.editor.allSel().length) === 1, 'Ctrl+클릭으로 고른 것을 다시 눌러 뺌');
+// Shift 끌기: 대각선으로 끌어도 한 축만 움직인다
+const bx = shapes[0].rect.x, by = shapes[0].rect.y;
+await page.mouse.click(...at(bx + 1, by + 20)); await page.waitForTimeout(150);
+await page.mouse.move(...at(bx + 1, by + 20)); await page.mouse.down();
+await page.keyboard.down('Shift');
+await page.mouse.move(...at(bx + 41, by + 12), { steps: 6 }); // dx 큼 → 세로 고정
+await page.mouse.up(); await page.keyboard.up('Shift'); await page.waitForTimeout(700);
+let s0 = (await objs()).filter(o => o.type === 'shape' && o.meta.kind === 'rect')[0];
+ok(Math.abs(s0.rect.x - bx - 40) < 3 && Math.abs(s0.rect.y - by) < 2, `Shift 끌기: 가로로만 움직임 (dx≈${Math.round(s0.rect.x - bx)}, dy≈${Math.round(s0.rect.y - by)})`);
+await page.keyboard.press('Control+z'); await page.waitForTimeout(600);
+// A 키로 선택 도구
+await page.click('.rt[data-tool="line"]'); await page.waitForTimeout(100);
+ok(await ev(() => window.__app.editor.tool) === 'line', '다른 도구로 바꿈(선)');
+await page.keyboard.press('a'); await page.waitForTimeout(150);
+ok(await ev(() => window.__app.editor.tool) === 'select', 'A 키로 선택 도구');
+
 console.log('편집 칸이 열리면 선택 표시 없음');
 await page.click('.rt[data-tool="addText"]');
 await page.mouse.click(...at(330, 700)); await page.waitForSelector('textarea.ed-text.new');

@@ -605,21 +605,22 @@ export class Editor {
         const hn = this.handleAt(x, y);
         if (hn) { const r0 = { ...s.obj.rect }; this.drag = { kind: 'resize', page, x0: x, y0: y, handle: hn, r0, r: r0 }; return true; }
       }
+      const addMod = e.shiftKey || e.ctrlKey || e.metaKey; // Shift·Ctrl(⌘)로 여러 개 선택
       const inSel = this.allSel().some(q => q.page === page && inRect(this.rectOf(q), x, y, 2));
-      if (inSel && !e.shiftKey) { this.drag = { kind: 'move', page, x0: x, y0: y, dx: 0, dy: 0, moved: false }; return true; }
+      if (inSel && !addMod) { this.drag = { kind: 'move', page, x0: x, y0: y, dx: 0, dy: 0, moved: false }; return true; }
       const run = this.hitRun(page, x, y);
       const obj = run ? null : this.hitObj(page, x, y);
       if (!this.now(this.runs, page)) { this.getRuns(page); this.getObjs(page); }
       const old = this.sel?.page;
       const hit: Sel | null = run ? { kind: 'run', page, key, run } : obj ? { kind: 'obj', page, key, obj } : null;
-      if (e.shiftKey && hit && (!this.sel || this.sel.page === page)) this.toggleSel(hit);
-      else if (!e.shiftKey || !hit) { if (hit || !e.shiftKey) { this.sel = hit; this.more = []; } }
+      if (addMod && hit && (!this.sel || this.sel.page === page)) this.toggleSel(hit);
+      else if (!addMod || !hit) { if (hit || !addMod) { this.sel = hit; this.more = []; } }
       if (old !== undefined && old !== page) this.paintPage(old);
       this.paintPage(page); this.renderProps(); this.app.updateStatus();
-      if (hit && !e.shiftKey) { this.drag = { kind: 'move', page, x0: x, y0: y, dx: 0, dy: 0, moved: false }; return true; }
+      if (hit && !addMod) { this.drag = { kind: 'move', page, x0: x, y0: y, dx: 0, dy: 0, moved: false }; return true; }
       if (!hit) { // 빈 곳에서 끌면 범위 안의 것을 모두 선택한다
         const preview = svgEl('rect', { class: 'marquee', x, y, width: 0, height: 0 });
-        this.drag = { kind: 'marquee', page, x0: x, y0: y, x, y, preview, add: e.shiftKey };
+        this.drag = { kind: 'marquee', page, x0: x, y0: y, x, y, preview, add: addMod };
         return true;
       }
       return true;
@@ -683,6 +684,8 @@ export class Editor {
     if (d.kind === 'move') {
       if (page !== d.page) return;
       d.dx = x - d.x0; d.dy = y - d.y0;
+      // Shift: 수평·수직으로만 움직이게 (더 많이 움직인 쪽으로 고정)
+      if (e.shiftKey) { if (Math.abs(d.dx) >= Math.abs(d.dy)) d.dy = 0; else d.dx = 0; }
       if (!d.moved && Math.hypot(d.dx, d.dy) * this.V.zoom > 3) d.moved = true;
       if (d.moved) this.paintPage(d.page);
     } else if (d.kind === 'resize') {
