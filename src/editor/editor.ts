@@ -615,10 +615,12 @@ export class Editor {
       const addMod = e.shiftKey || e.ctrlKey || e.metaKey; // Shift·Ctrl(⌘)로 여러 개 선택
       const copyMod = (e.ctrlKey || e.metaKey || e.altKey) && !e.shiftKey; // Ctrl(⌘)·Alt 끌기 = 복사
       const inSel = this.allSel().some(q => q.page === page && inRect(this.rectOf(q), x, y, 2));
-      // 고른 것 위에서 누르면: 그냥 옮기기, 또는 Ctrl·Alt면 복사(끌 때). Ctrl로 안 끌면 up에서 토글.
-      if (inSel && (!addMod || copyMod)) {
+      // 고른 것 위에서 누르면 늘 끌기 시작: 그냥 옮기기, Ctrl·Alt면 복사, Shift면 축 고정(move에서).
+      // Shift·Ctrl로 누르기만(안 끌기) 하면 up에서 토글한다.
+      if (inSel) {
         const onItem = this.allSel().find(q => q.page === page && inRect(this.rectOf(q), x, y, 2)) || null;
-        this.drag = { kind: 'move', page, x0: x, y0: y, dx: 0, dy: 0, moved: false, copy: copyMod, ctrlToggle: (e.ctrlKey || e.metaKey) && !e.shiftKey ? onItem : null };
+        const toggle = addMod ? onItem : null;
+        this.drag = { kind: 'move', page, x0: x, y0: y, dx: 0, dy: 0, moved: false, copy: copyMod, toggle };
         return true;
       }
       const run = this.hitRun(page, x, y);
@@ -747,7 +749,7 @@ export class Editor {
     const key = this.V.pages[d.page]?.key;
     try {
       if (d.kind === 'move' && d.copy && d.moved && this.sel) await this.copySel(d.dx, d.dy);
-      else if (d.kind === 'move' && d.copy && !d.moved && d.ctrlToggle) { this.toggleSel(d.ctrlToggle); this.paintPage(d.page); this.renderProps(); this.app.updateStatus(); }
+      else if (d.kind === 'move' && !d.moved && d.toggle) { this.toggleSel(d.toggle); this.paintPage(d.page); this.renderProps(); this.app.updateStatus(); }
       else if (d.kind === 'move' && d.moved && this.sel) await this.moveSel(d.dx, d.dy);
       else if (d.kind === 'resize' && this.sel?.kind === 'obj' && !this.sameRect(d.r, d.r0)) await this.resizeSel(d.r0, d.r, d.handle);
       else if (d.kind === 'textsel') {
@@ -1342,7 +1344,27 @@ export class Editor {
     const end = () => { if (cur) { strokes.push(cur); cur = null; redraw(); } };
     c.addEventListener('pointerup', end); c.addEventListener('pointercancel', end);
 
+    // 그린 서명을 여백 잘라 PNG로 — 저장·삽입 양쪽에서 쓴다
+    const cropPng = (): { png: string; ar: number; blob: Promise<Blob> } | null => {
+      if (!strokes.length) return null;
+      const d = g.getImageData(0, 0, c.width, c.height).data;
+      let x0 = c.width, y0 = c.height, x1 = 0, y1 = 0;
+      for (let y = 0; y < c.height; y += 2) for (let x = 0; x < c.width; x += 2) if (d[(y * c.width + x) * 4 + 3] > 10) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+      if (x1 <= x0 || y1 <= y0) return null;
+      const pad = 14, cw = x1 - x0 + pad * 2, chh = y1 - y0 + pad * 2;
+      const o = h('canvas', { width: String(cw), height: String(chh) }) as HTMLCanvasElement;
+      o.getContext('2d')!.drawImage(c, x0 - pad, y0 - pad, cw, chh, 0, 0, cw, chh);
+      return { png: o.toDataURL('image/png'), ar: cw / chh, blob: new Promise<Blob>(res => o.toBlob(b => res(b!), 'image/png')) };
+    };
+
     const clear = h('button', { class: 'btn sm', type: 'button', onclick: () => { strokes.length = 0; cur = null; redraw(); } }, '다시 그리기');
+    // 문서에 넣지 않고 라이브러리에만 저장 — 창을 닫지 않으므로 여러 개 등록 가능
+    const saveBtn = h('button', { class: 'btn sm', type: 'button', title: '그린 서명을 목록에 저장(문서엔 넣지 않음)', onclick: () => {
+      const c2 = cropPng(); if (!c2) { toast('먼저 서명을 그려 주세요'); return; }
+      saveSignature({ id: 'sg' + Date.now().toString(36), png: c2.png, ar: c2.ar });
+      strokes.length = 0; cur = null; redraw(); renderSaved();
+      toast('서명을 저장했습니다. 계속 그려 더 저장할 수 있습니다.');
+    } }, '서명 저장');
     const colors = h('div', { class: 'swatches' }, ...['#1b2a6b', '#1a1a1a', '#c0262d'].map(col => { const b = h('button', { class: 'sw' + (col === color ? ' on' : ''), type: 'button', style: { background: col }, 'aria-label': '펜 색', onclick: () => { color = col; colors.querySelectorAll('.sw').forEach(s => s.classList.toggle('on', (s as HTMLElement).style.background === col)); redraw(); } }); return b; }));
     const texBox = h('input', { type: 'checkbox', checked: '' }) as HTMLInputElement;
     texBox.addEventListener('change', () => { texture = texBox.checked; redraw(); });
@@ -1372,7 +1394,7 @@ export class Editor {
       h('div', { class: 'sign-tools' }, colors,
         h('label', { class: 'sign-opt' }, texBox, '펜 질감'),
         h('label', { class: 'sign-opt' }, rememberBox, '이 서명 기억하기'),
-        clear));
+        saveBtn, clear));
     const r = await dialog({
       title: '서명', wide: true, body,
       onOpen: root => { primaryBtn = root.querySelector('.btn.primary'); },
@@ -1382,19 +1404,11 @@ export class Editor {
 
     // 저장해 둔 서명을 골랐으면 그걸 넣는다
     if (picked.png) { const blob = await (await fetch(picked.png)).blob(); await this.insertImage(blob, { widthPt: 150 }); return; }
-    if (!strokes.length) return;
     // 그린 서명: 여백 잘라 PNG로
-    const d = g.getImageData(0, 0, c.width, c.height).data;
-    let x0 = c.width, y0 = c.height, x1 = 0, y1 = 0;
-    for (let y = 0; y < c.height; y += 2) for (let x = 0; x < c.width; x += 2) if (d[(y * c.width + x) * 4 + 3] > 10) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
-    if (x1 <= x0 || y1 <= y0) return;
-    const pad = 14, cw = x1 - x0 + pad * 2, chh = y1 - y0 + pad * 2;
-    const out = h('canvas', { width: String(cw), height: String(chh) }) as HTMLCanvasElement;
-    out.getContext('2d')!.drawImage(c, x0 - pad, y0 - pad, cw, chh, 0, 0, cw, chh);
-    const png = out.toDataURL('image/png');
-    if (rememberBox.checked) saveSignature({ id: 'sg' + Date.now().toString(36), png, ar: cw / chh });
-    const blob: Blob = await new Promise(res => out.toBlob(b => res(b!), 'image/png'));
-    await this.insertImage(blob, { widthPt: 150 });
+    const crop = cropPng();
+    if (!crop) return;
+    if (rememberBox.checked) saveSignature({ id: 'sg' + Date.now().toString(36), png: crop.png, ar: crop.ar });
+    await this.insertImage(await crop.blob, { widthPt: 150 });
   }
 
   /* ───────────── 주석 ───────────── */
@@ -1421,13 +1435,26 @@ export class Editor {
   /** 체크 표시 넣기: 누른 곳의 네모 칸을 찾아 크기·위치를 맞추고, 못 찾으면 기본 크기로 */
   private async placeCheck(page: number, x: number, y: number) {
     const key = this.V.pages[page].key, id = this.doc.id;
-    const box = await this.detectBox(page, x, y).catch(() => null);
+    // 1순위: 문서에 글자로 찍힌 네모칸(□ 등)을 찾아 맞춘다. 2순위: 그려진 네모칸을 그림에서 찾는다.
+    const box = await this.detectCheckGlyph(page, key, x, y).catch(() => null) || await this.detectBox(page, x, y).catch(() => null);
     const def = Math.max(9, Math.min(22, this.props.fontSize * 1.1));
-    const r = box || { x: x - def / 2, y: y - def / 2, w: def, h: def };
+    const r = box ? this.squareish(box) : { x: x - def / 2, y: y - def / 2, w: def, h: def };
     const width = Math.max(0.6, Math.min(r.w, r.h) / 7);
     const ch = await this.E.call<ObjChange>('addMark', [id, key, { kind: this.props.checkKind, x: r.x, y: r.y, w: r.w, h: r.h, color: this.props.checkColor, width }]);
     this.objEntry(this.props.checkKind === 'fill' ? '칠하기' : this.props.checkKind === 'x' ? '가위표' : '체크', ch);
     this.sel = null; this.renderProps(); // 계속 다음 칸을 누를 수 있게 선택하지 않는다
+  }
+  /** 문서에 글자로 찍힌 네모칸(□ 등) 중 누른 곳에 가장 가까운 것을 찾는다. 못 찾으면 null */
+  private async detectCheckGlyph(page: number, key: number, x: number, y: number): Promise<Rect | null> {
+    const boxes = await this.E.call<Rect[]>('checkGlyphs', [this.doc.id, key]);
+    if (!boxes?.length) return null;
+    let best: Rect | null = null, bestD = Infinity;
+    for (const r of boxes) {
+      const cx = r.x + r.w / 2, cy = r.y + r.h / 2, d = Math.hypot(cx - x, cy - y);
+      const reach = Math.max(r.w, r.h) * 1.3 + 4; // 칸 안이거나 아주 가까이 눌렀을 때만
+      if (d < reach && d < bestD) { bestD = d; best = r; }
+    }
+    return best;
   }
   /** 누른 곳 둘레의 네모 칸(테두리)을 찾아 화면 좌표 사각형으로 돌려준다. 못 찾으면 null */
   private async detectBox(page: number, cx: number, cy: number): Promise<Rect | null> {

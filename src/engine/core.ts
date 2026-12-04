@@ -14,6 +14,8 @@ type M6 = [number, number, number, number, number, number];
 const FPDF_ANNOT = 0x01;
 const FPDF_REVERSE_BYTE_ORDER = 0x10;
 const OBJ_TEXT = 1, OBJ_PATH = 2, OBJ_IMAGE = 3, OBJ_FORM = 5;
+// 체크칸으로 쓰이는 네모 글자들(빈 네모·네모+체크·네모+엑스, 크기별)
+const CHECK_GLYPHS = new Set([0x2610, 0x2611, 0x2612, 0x25A1, 0x25A2, 0x25FB, 0x25FC, 0x25FD, 0x25FE, 0x2B1B, 0x2B1C, 0x25A0, 0xFFED, 0x3390, 0x20DE]);
 const TEXTMODE_FILL = 0, TEXTMODE_FILL_STROKE = 2, TEXTMODE_INVISIBLE = 3;
 const FONT_TRUETYPE = 2;
 export const ANNOT = {
@@ -308,6 +310,23 @@ export class PdfEngine {
     }
     this.free(rp); this.free(op);
     return { text, boxes };
+  }
+
+  /** 문서에 글자로 그려진 네모 체크칸(□ ☐ ☑ 등)의 화면 좌표 사각형들. 체크 표시를 칸에 맞춰 넣을 때 쓴다. */
+  checkGlyphs(docId: number, key: number): Rect[] {
+    const d = this.D(docId); const pc = this.pageByKey(d, key); const tp = this.textPage(pc);
+    const n = this.P.FPDFText_CountChars(tp);
+    const p = this.malloc(32); const out: Rect[] = []; // GetCharBox는 double 4개(left,right,bottom,top)
+    for (let i = 0; i < n; i++) {
+      if (!CHECK_GLYPHS.has(this.P.FPDFText_GetUnicode(tp, i))) continue;
+      this.P.FPDFText_GetCharBox(tp, i, p, p + 8, p + 16, p + 24); // 글리프에 꽉 맞는 상자(□의 실제 네모)
+      const [l, r, b, t] = this.f64(p, 4);
+      if (!(r > l && t > b)) continue;
+      const rc = this.toDisp(pc, l, b, r, t);
+      if (rc.w > 1 && rc.h > 1 && rc.w < pc.w * 0.1 && rc.h < pc.h * 0.1) out.push(rc);
+    }
+    this.free(p);
+    return out;
   }
 
   async search(docId: number, query: string, opts: { matchCase?: boolean; wholeWord?: boolean }, onPage: (hits: SearchHit[], page: number, total: number) => void) {

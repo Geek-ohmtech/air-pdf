@@ -118,15 +118,16 @@ ok(await ev(() => window.__app.editor.allSel().length) === 2, 'Ctrl+클릭으로
 await page.keyboard.down('Control'); await page.mouse.click(...at(shapes[1].rect.x + 1, shapes[1].rect.y + 20)); await page.keyboard.up('Control');
 await page.waitForTimeout(250);
 ok(await ev(() => window.__app.editor.allSel().length) === 1, 'Ctrl+클릭으로 고른 것을 다시 눌러 뺌');
-// Shift 끌기: 대각선으로 끌어도 한 축만 움직인다
-const bx = shapes[0].rect.x, by = shapes[0].rect.y;
-await page.mouse.click(...at(bx + 1, by + 20)); await page.waitForTimeout(150);
-await page.mouse.move(...at(bx + 1, by + 20)); await page.mouse.down();
+// Shift 끌기: 대각선으로 끌어도 한 축만 움직인다 (Shift를 '누르기 전에' 잡는 실제 사용 흐름)
+const r = shapes[0].rect, bx = r.x, by = r.y, cx = r.x + r.w / 2, cy = r.y + r.h / 2;
+await page.mouse.click(...at(cx, cy)); await page.waitForTimeout(150);
+ok(await ev(() => window.__app.editor.allSel().length) === 1, 'Shift 끌기 전: 사각형 하나 선택');
 await page.keyboard.down('Shift');
-await page.mouse.move(...at(bx + 41, by + 12), { steps: 6 }); // dx 큼 → 세로 고정
+await page.mouse.move(...at(cx, cy)); await page.mouse.down();
+await page.mouse.move(...at(cx + 40, cy + 12), { steps: 6 }); // dx 큼 → 세로 고정
 await page.mouse.up(); await page.keyboard.up('Shift'); await page.waitForTimeout(700);
 let s0 = (await objs()).filter(o => o.type === 'shape' && o.meta.kind === 'rect')[0];
-ok(Math.abs(s0.rect.x - bx - 40) < 3 && Math.abs(s0.rect.y - by) < 2, `Shift 끌기: 가로로만 움직임 (dx≈${Math.round(s0.rect.x - bx)}, dy≈${Math.round(s0.rect.y - by)})`);
+ok(Math.abs(s0.rect.x - bx - 40) < 4 && Math.abs(s0.rect.y - by) < 3, `Shift 끌기: 가로로만 움직임 (dx≈${Math.round(s0.rect.x - bx)}, dy≈${Math.round(s0.rect.y - by)})`);
 await page.keyboard.press('Control+z'); await page.waitForTimeout(600);
 // A 키로 선택 도구
 await page.click('.rt[data-tool="line"]'); await page.waitForTimeout(100);

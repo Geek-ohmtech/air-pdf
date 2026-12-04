@@ -53,6 +53,22 @@ await page.locator('.sign-thumb').first().click();
 await page.waitForTimeout(800);
 ok(await imgs() === n1 + 1, '저장된 서명을 눌러 다시 넣음');
 
+// “서명 저장”(저장 전용): 문서엔 넣지 않고 목록에만 쌓이며 창이 닫히지 않음 → 여러 개 등록
+await openPad();
+const before = await imgs();
+await draw();
+await page.locator('.sign-tools .btn:has-text("서명 저장")').click();
+await page.waitForTimeout(250);
+ok(await page.locator('canvas.sign-pad').count() === 1, '저장 뒤에도 그리기 창이 열려 있음');
+ok(await imgs() === before, '저장 전용은 문서에 이미지를 넣지 않음');
+await draw();
+await page.locator('.sign-tools .btn:has-text("서명 저장")').click();
+await page.waitForTimeout(250);
+const saved2 = await ev(() => { try { return JSON.parse(localStorage.getItem('airpdf.signatures') || '[]').length; } catch { return 0; } });
+ok(saved2 === 3, '서명을 연달아 여러 개 저장함 (저장 ' + saved2 + '개)');
+ok(await page.locator('.sign-thumb').count() === 3, '목록에 저장된 서명 썸네일 3개');
+await page.locator('.modal .btn:not(.primary)').first().click(); // 취소로 닫기
+
 ok(!errs.length, '콘솔 오류 없음' + (errs.length ? ': ' + errs.join(' | ') : ''));
 await b.close();
 console.log(fails ? `\n실패 ${fails}건` : '\n모두 통과');

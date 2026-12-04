@@ -434,5 +434,17 @@ await t('겹친 순서 바꾸기', async () => {
   ok(order().join() === '#00ff00,#ff0000,#0000ff', '한 단계 뒤로: 겹친 파랑 밑으로 → ' + order().join());
 });
 
+await t('문서 속 네모 체크박스(□ 글리프) 찾기', () => {
+  const bytes = new Uint8Array(fs.readFileSync(NM + '../tests/fixtures/checkbox.pdf'));
+  const id = E.open(bytes).docId!; const k = E.keys(id)[0];
+  const boxes = E.checkGlyphs(id, k);
+  ok(boxes.length >= 5, `□ 글리프 ${boxes.length}개 검출(≥5 기대)`);
+  // 꽉 맞는 글리프 상자라 거의 정사각형이어야 한다(예전 Loose 상자는 세로로 길쭉했음)
+  const squarish = boxes.every(b => { const ar = b.w / b.h; return ar > 0.75 && ar < 1.33; });
+  ok(squarish, '검출 상자가 정사각형에 가까움(가로세로비 0.75~1.33)');
+  const sized = boxes.every(b => b.w > 3 && b.w < 40 && b.h > 3 && b.h < 40);
+  ok(sized, '상자 크기가 체크박스 범위(3~40px)');
+});
+
 console.log(fails ? `\n실패 ${fails}건` : '\n모두 통과');
 process.exit(fails ? 1 : 0);
