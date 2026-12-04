@@ -613,8 +613,14 @@ export class Editor {
         if (hn) { const r0 = { ...s.obj.rect }; this.drag = { kind: 'resize', page, x0: x, y0: y, handle: hn, r0, r: r0 }; return true; }
       }
       const addMod = e.shiftKey || e.ctrlKey || e.metaKey; // Shift·Ctrl(⌘)로 여러 개 선택
+      const copyMod = (e.ctrlKey || e.metaKey || e.altKey) && !e.shiftKey; // Ctrl(⌘)·Alt 끌기 = 복사
       const inSel = this.allSel().some(q => q.page === page && inRect(this.rectOf(q), x, y, 2));
-      if (inSel && !addMod) { this.drag = { kind: 'move', page, x0: x, y0: y, dx: 0, dy: 0, moved: false }; return true; }
+      // 고른 것 위에서 누르면: 그냥 옮기기, 또는 Ctrl·Alt면 복사(끌 때). Ctrl로 안 끌면 up에서 토글.
+      if (inSel && (!addMod || copyMod)) {
+        const onItem = this.allSel().find(q => q.page === page && inRect(this.rectOf(q), x, y, 2)) || null;
+        this.drag = { kind: 'move', page, x0: x, y0: y, dx: 0, dy: 0, moved: false, copy: copyMod, ctrlToggle: (e.ctrlKey || e.metaKey) && !e.shiftKey ? onItem : null };
+        return true;
+      }
       const run = this.hitRun(page, x, y);
       const obj = run ? null : this.hitObj(page, x, y);
       if (!this.now(this.runs, page)) { this.getRuns(page); this.getObjs(page); }
@@ -740,7 +746,9 @@ export class Editor {
     const d = this.drag; this.drag = null; if (!d) return;
     const key = this.V.pages[d.page]?.key;
     try {
-      if (d.kind === 'move' && d.moved && this.sel) await this.moveSel(d.dx, d.dy);
+      if (d.kind === 'move' && d.copy && d.moved && this.sel) await this.copySel(d.dx, d.dy);
+      else if (d.kind === 'move' && d.copy && !d.moved && d.ctrlToggle) { this.toggleSel(d.ctrlToggle); this.paintPage(d.page); this.renderProps(); this.app.updateStatus(); }
+      else if (d.kind === 'move' && d.moved && this.sel) await this.moveSel(d.dx, d.dy);
       else if (d.kind === 'resize' && this.sel?.kind === 'obj' && !this.sameRect(d.r, d.r0)) await this.resizeSel(d.r0, d.r, d.handle);
       else if (d.kind === 'textsel') {
         const made = await this.markupFromSelection();
@@ -1058,6 +1066,24 @@ export class Editor {
       this.changed(key);
       this.sel = keep; this.more = keepMore; this.paintPage(s.page);
     }
+  }
+  /** 고른 것을 (dx,dy)만큼 떨어진 자리에 복사해 붙인다. 복사본이 새로 선택된다. */
+  private async copySel(dx: number, dy: number) {
+    const s = this.sel; if (!s || s.kind === 'annot') return;
+    const id = this.doc.id, key = s.key, objs = this.selObjs();
+    if (!objs.length) return;
+    const gen = await this.E.call<number>('pageGen', [id, key]);
+    const ch = await this.E.call<ObjChange | false>('cloneObjs', [id, key, gen, objs]);
+    if (!ch || !ch.added?.length) { toast('이 대상은 복사할 수 없습니다.'); this.paintPage(s.page); return; }
+    const handles = ch.added.map(a => a.h);
+    if (dx || dy) await this.E.call('transformObjs', [id, key, ch.gen, handles, dx, dy]);
+    this.objEntry('복사', ch);
+    // 새로 만든 복사본을 고른 상태로
+    const fresh = await this.getObjs(s.page);
+    const sels = handles.map(hd => fresh.find(o => o.h === hd || o.objs?.includes(hd))).filter((o): o is PageObjInfo => !!o)
+      .map(o => ({ kind: 'obj', page: s.page, key, obj: o }) as Sel);
+    if (sels.length) { this.sel = sels[0]; this.more = sels.slice(1); }
+    this.paintPage(s.page); this.renderProps(); this.app.updateStatus();
   }
   /** 정렬 메뉴 열기. 여러 개면 서로 기준(선택 영역), 하나면 페이지 기준으로 맞춘다 */
   alignMenu(ev: MouseEvent) {

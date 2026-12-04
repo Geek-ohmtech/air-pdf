@@ -1217,6 +1217,71 @@ export class PdfEngine {
     this.touch(pc); return also.length ? { also } : true;
   }
 
+  /** 고른 객체들을 똑같이 복제한다(제자리에). 복제본 핸들을 added로 돌려주며, 옮기기는 뒤이어 transformObjs로 한다. */
+  cloneObjs(docId: number, key: number, gen: number, objs: number[]): ObjChange | false {
+    const d = this.D(docId); if (this.gen(d, key) !== gen) return false;
+    const pc = this.pageByKey(d, key); this.assertOwned(pc, objs);
+    const tp = this.textPage(pc); // 글자 복제에 쓰니 touch(글자쪽 닫음) 전에 잡아 둔다
+    const added: { h: number; idx: number }[] = [];
+    for (const o of objs) {
+      const n = this.cloneOne(d, pc, o, tp);
+      if (n) added.push({ h: n, idx: this.P.FPDFPage_CountObjects(pc.page) - 1 });
+    }
+    this.touch(pc);
+    return { key, gen: this.gen(d, key), removed: [], added, substituted: false };
+  }
+  /** 객체 하나를 종류별로 다시 만들어 페이지에 넣는다. 못 만들면 0 */
+  private cloneOne(d: DocCtx, pc: PageCtx, o: number, tp: number): number {
+    const type = this.P.FPDFPageObj_GetType(o);
+    let n = 0;
+    if (type === OBJ_PATH) {
+      const pt = this.malloc(8), segN = this.P.FPDFPath_CountSegments(o);
+      if (segN <= 0 || segN > 20000) { this.free(pt); return 0; }
+      let bez: number[][] = [];
+      for (let i = 0; i < segN; i++) {
+        const sg = this.P.FPDFPath_GetPathSegment(o, i); if (!sg) continue;
+        const st = this.P.FPDFPathSegment_GetType(sg);
+        if (!this.P.FPDFPathSegment_GetPoint(sg, pt, pt + 4)) continue;
+        const [x, y] = this.f32(pt, 2);
+        if (st === 2) { if (!n) n = this.P.FPDFPageObj_CreateNewPath(x, y); else this.P.FPDFPath_MoveTo(n, x, y); bez = []; }
+        else if (st === 0 && n) { this.P.FPDFPath_LineTo(n, x, y); }
+        else if (st === 1 && n) { bez.push([x, y]); if (bez.length === 3) { this.P.FPDFPath_BezierTo(n, bez[0][0], bez[0][1], bez[1][0], bez[1][1], bez[2][0], bez[2][1]); bez = []; } }
+        if (this.P.FPDFPathSegment_GetClose(sg) && n) this.P.FPDFPath_Close(n);
+      }
+      this.free(pt);
+      if (!n) return 0;
+      const cp = this.malloc(40);
+      this.P.FPDFPath_GetDrawMode(o, cp, cp + 4); const fillMode = this.M.HEAP32[cp >> 2], strokeOn = this.M.HEAP32[(cp + 4) >> 2];
+      this.P.FPDFPageObj_GetFillColor(o, cp + 8, cp + 12, cp + 16, cp + 20); const fc = this.u32(cp + 8, 4);
+      this.P.FPDFPageObj_GetStrokeColor(o, cp + 8, cp + 12, cp + 16, cp + 20); const sc = this.u32(cp + 8, 4);
+      this.P.FPDFPageObj_GetStrokeWidth(o, cp + 24); const sw = this.f32(cp + 24, 1)[0];
+      this.free(cp);
+      this.P.FPDFPageObj_SetFillColor(n, fc[0], fc[1], fc[2], fc[3]);
+      this.P.FPDFPageObj_SetStrokeColor(n, sc[0], sc[1], sc[2], sc[3]);
+      this.P.FPDFPageObj_SetStrokeWidth(n, sw);
+      this.P.FPDFPath_SetDrawMode(n, fillMode, !!strokeOn);
+      try { this.P.FPDFPageObj_SetLineCap(n, this.P.FPDFPageObj_GetLineCap(o)); this.P.FPDFPageObj_SetLineJoin(n, this.P.FPDFPageObj_GetLineJoin(o)); } catch { /* 선택 기능 */ }
+    } else if (type === OBJ_TEXT) {
+      const font = this.P.FPDFTextObj_GetFont(o), size = this.fontSize(o), txt = this.objText(o, tp);
+      n = this.P.FPDFPageObj_CreateTextObj(d.doc, font, size);
+      if (!n) return 0;
+      if (txt) { const wp = this.wstr(txt); this.P.FPDFText_SetText(n, wp); this.free(wp); }
+      const fc = this.objColor(o); this.P.FPDFPageObj_SetFillColor(n, fc[0], fc[1], fc[2], fc[3]);
+      try { this.P.FPDFTextObj_SetTextRenderMode(n, this.P.FPDFTextObj_GetTextRenderMode(o)); } catch { /* */ }
+    } else if (type === OBJ_IMAGE) {
+      const bm = this.P.FPDFImageObj_GetBitmap(o); if (!bm) return 0;
+      n = this.P.FPDFPageObj_NewImageObj(d.doc);
+      if (!n) { this.P.FPDFBitmap_Destroy(bm); return 0; }
+      this.P.FPDFImageObj_SetBitmap(0, 0, n, bm);
+      this.P.FPDFBitmap_Destroy(bm);
+    } else return 0;
+    // 자리(행렬)·AirPDF 표시 복사
+    this.setMatrix(n, this.objMatrix(o), type === OBJ_IMAGE);
+    const meta = this.metaOf(o); if (meta) this.setObjMeta(d, n, meta);
+    this.P.FPDFPage_InsertObject(pc.page, n);
+    return n;
+  }
+
   /** 편집 모드에서 고를 수 있는 그림/도형 객체 */
   pageObjects(docId: number, key: number): PageObjInfo[] {
     const d = this.D(docId); const pc = this.pageByKey(d, key); pc.pinned = true;
