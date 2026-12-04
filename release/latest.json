@@ -1,15 +1,15 @@
 {
-  "version": "0.9.9",
-  "notes": "쉬프트 끌기·문서 체크칸 자동 맞춤·서명 여러 개 저장",
-  "pub_date": "2026-12-04T08:41:20Z",
+  "version": "0.9.10",
+  "notes": "Ctrl+Shift 복사·굵게 해제·기울임/밑줄 단축키(Ctrl+B/I/U)·여러 줄 일괄 서식",
+  "pub_date": "2026-12-04T09:10:18Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZ1IvQktHdktZWlVwYUZzTnFwV1Q1VnZZczNlNnRlbUgvdm9NeXNUejhzdVI4Y0thejZrYmZlVFBQUklmbWtiRk1mNUZpUU8zREgzK2IyQjhWdURqYWRjSzQ4Q1FMbWdrPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MzczNTk0CWZpbGU6QWlyUERGXzAuOS45X3g2NC1zZXR1cC5leGUJdmVyc2lvbjowLjkuOQpYL20rNlFHOVdGeVkzNmFRREFkd2xnclk2c01RYkQ1WWFGNXpMV3J1aWMzNW5JVFNDRWV6MmFmc1U3NVRFM2VlRDlPYkhTbTRZTFQzZERWNE5lUmFBZz09Cg==",
-      "url": "https://raw.githubusercontent.com/Geek-ohmtech/air-pdf/main/release/AirPDF_0.9.9_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZ1IvQktHdktZWlo0YVh5cUo1MW8zSi9tU0xOUDUvMW1XaTYvVjArS3F2dENpSkJXSE1lQk1pZEdWdzA4cTErNjQ5QWtzYWFlbkU5VFVtNk8zdEJ3NU5uRlB4VkNrSmd3PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2Mzc1MjI2CWZpbGU6QWlyUERGXzAuOS4xMF94NjQtc2V0dXAuZXhlCXZlcnNpb246MC45LjEwCngwUVZBdG0rb245QkVUK1Vib2tZQUcyaU5nQmVRcTYwWTlEY3pERkxwSlRwTmZLc2ZPMUFpM2J0NU1ldmdEeHVta0RXeEs3S1BtN1NvbHk5Zkg1cUNBPT0K",
+      "url": "https://raw.githubusercontent.com/Geek-ohmtech/air-pdf/main/release/AirPDF_0.9.10_x64-setup.exe"
     },
     "windows-x86_64-nsis": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZ1IvQktHdktZWlVwYUZzTnFwV1Q1VnZZczNlNnRlbUgvdm9NeXNUejhzdVI4Y0thejZrYmZlVFBQUklmbWtiRk1mNUZpUU8zREgzK2IyQjhWdURqYWRjSzQ4Q1FMbWdrPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MzczNTk0CWZpbGU6QWlyUERGXzAuOS45X3g2NC1zZXR1cC5leGUJdmVyc2lvbjowLjkuOQpYL20rNlFHOVdGeVkzNmFRREFkd2xnclk2c01RYkQ1WWFGNXpMV3J1aWMzNW5JVFNDRWV6MmFmc1U3NVRFM2VlRDlPYkhTbTRZTFQzZERWNE5lUmFBZz09Cg==",
-      "url": "https://raw.githubusercontent.com/Geek-ohmtech/air-pdf/main/release/AirPDF_0.9.9_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZ1IvQktHdktZWlo0YVh5cUo1MW8zSi9tU0xOUDUvMW1XaTYvVjArS3F2dENpSkJXSE1lQk1pZEdWdzA4cTErNjQ5QWtzYWFlbkU5VFVtNk8zdEJ3NU5uRlB4VkNrSmd3PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2Mzc1MjI2CWZpbGU6QWlyUERGXzAuOS4xMF94NjQtc2V0dXAuZXhlCXZlcnNpb246MC45LjEwCngwUVZBdG0rb245QkVUK1Vib2tZQUcyaU5nQmVRcTYwWTlEY3pERkxwSlRwTmZLc2ZPMUFpM2J0NU1ldmdEeHVta0RXeEs3S1BtN1NvbHk5Zkg1cUNBPT0K",
+      "url": "https://raw.githubusercontent.com/Geek-ohmtech/air-pdf/main/release/AirPDF_0.9.10_x64-setup.exe"
     }
   }
 }
