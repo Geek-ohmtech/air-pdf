@@ -898,24 +898,27 @@ export class PdfEngine {
       }
       if (cur) runs.push(this.makeRun(pc, cur.items, cur.text));
     }
-    // 밑줄: 우리가 넣은 밑줄 선(메타 t:'uline')이 글줄 밑에 깔려 있으면 표시한다
+    // 밑줄: 우리가 넣은 밑줄 선(메타 t:'uline')이 글줄 밑에 깔려 있으면 그 글줄에 귀속시킨다
     const ulines = this.underlineRects(pc);
     if (ulines.length) for (const run of runs) {
       const rr = run.rect; // 화면(표시) 좌표
-      run.underline = ulines.some(u => u.x < rr.x + rr.w - 1 && u.x + u.w > rr.x + 1 && u.y > rr.y + rr.h * 0.55 && u.y < rr.y + rr.h * 1.6);
+      const mine = ulines.filter(u => u.x < rr.x + rr.w - 1 && u.x + u.w > rr.x + 1 && u.y > rr.y + rr.h * 0.55 && u.y < rr.y + rr.h * 1.6);
+      if (mine.length) { run.underline = true; const hs = mine.map(u => u.h).filter(h => h); if (hs.length) run.uobjs = hs; }
     }
+    // 묶음 번호: 글자 글리프에 달린 묶음 메타를 글줄에 노출한다 (글자+도형 함께 묶기)
+    for (const run of runs) { const g = this.metaOf(run.objs[0])?.g; if (g) run.g = g; }
     return runs;
   }
-  /** 우리가 넣은 밑줄 선들의 화면 좌표 사각형 */
-  private underlineRects(pc: PageCtx): Rect[] {
-    const out: Rect[] = [];
+  /** 우리가 넣은 밑줄 선들의 화면 좌표 사각형 + 손잡이(최상위 path만) */
+  private underlineRects(pc: PageCtx): (Rect & { h: number })[] {
+    const out: (Rect & { h: number })[] = [];
     this.walk(pc, (o, t, fm) => {
       if (t !== OBJ_PATH) return;
       if (this.P.FPDFPageObj_CountMarks(o) === 0) return;
       const mt = this.metaOf(o); if (mt?.t !== 'uline') return;
       let bb = this.objBounds(o); if (!bb) return;
       if (fm) bb = this.mapBounds(bb, fm);
-      out.push(this.toDisp(pc, bb[0], bb[1], bb[2], bb[3]));
+      out.push({ ...this.toDisp(pc, bb[0], bb[1], bb[2], bb[3]), h: fm ? 0 : o });
     }, false);
     return out;
   }
@@ -1573,9 +1576,23 @@ export class PdfEngine {
     this.P.FPDFPage_InsertObject(pc.page, path);
     return path;
   }
-  private shapeSegs(kind: string, x: number, y: number, w: number, h: number, flip = false): (string | number)[][] {
+  private shapeSegs(kind: string, x: number, y: number, w: number, h: number, flip = false, radii?: number[]): (string | number)[][] {
     if (kind === 'line') return flip ? [['M', x, y + h], ['L', x + w, y]] : [['M', x, y], ['L', x + w, y + h]];
-    if (kind === 'rect') return [['M', x, y], ['L', x + w, y], ['L', x + w, y + h], ['L', x, y + h], ['Z']];
+    if (kind === 'rect') {
+      // 모서리 둥글기 [좌상, 우상, 우하, 좌하] — 한쪽이라도 있으면 둥근 사각형, 아니면 각진 사각형(기존과 동일)
+      const lim = Math.min(w, h) / 2;
+      const r = (radii || [0, 0, 0, 0]).map(v => Math.max(0, Math.min(v || 0, lim)));
+      if (!r.some(v => v > 0.01)) return [['M', x, y], ['L', x + w, y], ['L', x + w, y + h], ['L', x, y + h], ['Z']];
+      const k = 0.5523, [tl, tr, br, bl] = r;
+      return [
+        ['M', x + tl, y],
+        ['L', x + w - tr, y], ['C', x + w - tr + tr * k, y, x + w, y + tr - tr * k, x + w, y + tr],
+        ['L', x + w, y + h - br], ['C', x + w, y + h - br + br * k, x + w - br + br * k, y + h, x + w - br, y + h],
+        ['L', x + bl, y + h], ['C', x + bl - bl * k, y + h, x, y + h - bl + bl * k, x, y + h - bl],
+        ['L', x, y + tl], ['C', x, y + tl - tl * k, x + tl - tl * k, y, x + tl, y],
+        ['Z'],
+      ];
+    }
     const k = 0.5523, cx = x + w / 2, cy = y + h / 2, rx = w / 2, ry = h / 2;
     return [['M', cx + rx, cy], ['C', cx + rx, cy + ry * k, cx + rx * k, cy + ry, cx, cy + ry], ['C', cx - rx * k, cy + ry, cx - rx, cy + ry * k, cx - rx, cy],
       ['C', cx - rx, cy - ry * k, cx - rx * k, cy - ry, cx, cy - ry], ['C', cx + rx * k, cy - ry, cx + rx, cy - ry * k, cx + rx, cy], ['Z']];
@@ -1690,10 +1707,28 @@ export class PdfEngine {
     if (!m || m.t !== 'shape') throw new Error('다시 그릴 수 없는 도형입니다');
     const removed = [{ h: o, idx: this.objIndex(pc, o) }];
     this.P.FPDFPage_RemoveObject(pc.page, o);
-    const path = this.addSegPath(pc, this.shapeSegs(m.kind, rect.x, rect.y, Math.max(1, rect.w), Math.max(1, rect.h), m.flip), m);
+    const path = this.addSegPath(pc, this.shapeSegs(m.kind, rect.x, rect.y, Math.max(1, rect.w), Math.max(1, rect.h), m.flip, m.r), m);
     this.P.FPDFPage_RemoveObject(pc.page, path);
     this.P.FPDFPage_InsertObjectAtIndex(pc.page, path, removed[0].idx);
     this.setObjMeta(d, path, m);
+    this.touch(pc);
+    return { key, gen: this.gen(d, key), removed, added: [{ h: path, idx: removed[0].idx }], substituted: false };
+  }
+
+  /** 사각형 모서리 둥글기 바꾸기. radii = [좌상, 우상, 우하, 좌하] (화면 단위). 도형을 그 자리에 다시 그린다 */
+  setCorners(docId: number, key: number, objs: number[], rect: Rect, radii: number[]): ObjChange {
+    const d = this.D(docId); const pc = this.pageByKey(d, key); this.assertOwned(pc, objs);
+    const o = objs[0]; const m = this.metaOf(o);
+    if (!m || m.t !== 'shape' || m.kind !== 'rect') throw new Error('둥글기를 줄 수 없는 도형입니다');
+    const lim = Math.min(rect.w, rect.h) / 2;
+    const r = radii.map(v => Math.max(0, Math.min(v || 0, lim)));
+    const nm = { ...m, r };
+    const removed = [{ h: o, idx: this.objIndex(pc, o) }];
+    this.P.FPDFPage_RemoveObject(pc.page, o);
+    const path = this.addSegPath(pc, this.shapeSegs('rect', rect.x, rect.y, Math.max(1, rect.w), Math.max(1, rect.h), m.flip, r), nm);
+    this.P.FPDFPage_RemoveObject(pc.page, path);
+    this.P.FPDFPage_InsertObjectAtIndex(pc.page, path, removed[0].idx);
+    this.setObjMeta(d, path, nm);
     this.touch(pc);
     return { key, gen: this.gen(d, key), removed, added: [{ h: path, idx: removed[0].idx }], substituted: false };
   }

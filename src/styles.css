@@ -213,6 +213,8 @@ select.fld-input { padding: 0; }
 .ed .sel-box { fill: none; stroke: var(--edit); stroke-width: 1.5; vector-effect: non-scaling-stroke; stroke-dasharray: 5 3; }
 .ed .marquee { fill: color-mix(in srgb, var(--edit) 7%, transparent); stroke: var(--edit); stroke-width: 1; vector-effect: non-scaling-stroke; stroke-dasharray: 3 3; }
 .ed .handle { fill: #fff; stroke: var(--edit); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.ed .rc-handle { fill: var(--edit); stroke: #fff; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.ed .rc-preview { fill: none; stroke: var(--edit); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
 .ed .snap-guide { stroke: #f5339c; stroke-width: 1; vector-effect: non-scaling-stroke; stroke-dasharray: 5 3; pointer-events: none; }
 .ed .shape-prev { fill: color-mix(in srgb, var(--edit) 10%, transparent); stroke: var(--edit); stroke-width: 1.2; vector-effect: non-scaling-stroke; }
 .ed .shape-prev.redact { fill: rgba(0,0,0,.35); stroke: #000; stroke-dasharray: 4 2; }

@@ -262,10 +262,10 @@ export class Editor {
       }
       P.append(h('button', { class: 'btn sm', type: 'button', title: '정렬: 고른 객체들을 서로 기준으로 맞추기', onclick: (e: MouseEvent) => this.alignMenu(e) }, icon('alignLeft'), '정렬 ▾'));
       P.append(h('button', { class: 'btn sm', type: 'button', title: '겹친 순서', onclick: (e: MouseEvent) => this.arrangeMenu(e) }, icon('layers'), '순서 ▾'));
-      if (all.every(x => x.kind === 'obj')) {
-        const grouped = all.some(x => (x as Extract<Sel, { kind: 'obj' }>).obj.meta?.g);
+      if (all.length >= 2 && all.every(x => x.kind !== 'annot')) {
+        const grouped = all.some(x => this.groupOf(x));
         if (grouped) P.append(h('button', { class: 'btn sm', type: 'button', title: '묶음 풀기', onclick: () => this.ungroup() }, '묶기 풀기'));
-        else P.append(h('button', { class: 'btn sm', type: 'button', title: '함께 움직이도록 묶기', onclick: () => this.group() }, '묶기'));
+        else P.append(h('button', { class: 'btn sm', type: 'button', title: '함께 움직이도록 묶기 (글자·도형)', onclick: () => this.group() }, '묶기'));
       }
       P.append(h('button', { class: 'btn sm danger-ghost', type: 'button', onclick: () => this.deleteSel() }, icon('trash'), '모두 삭제'));
       return;
@@ -548,41 +548,53 @@ export class Editor {
     if (multi) await this.reselectObjs(s.page, firsts); else await this.reselectObj(s.page, objs[0]);
   }
   /** 묶음(그룹)에 든 객체를 고르면 같은 묶음 전체를 함께 고른다 */
+  /** 고른 것(도형·글자)의 묶음 번호 */
+  private groupOf(s: Sel): number { return s.kind === 'obj' ? (s.obj.meta?.g || 0) : s.kind === 'run' ? (s.run.g || 0) : 0; }
+  /** 고른 것이 묶여 있으면 같은 묶음의 글자·도형을 함께 선택에 더한다 */
   private expandGroup(s: Sel) {
-    if (s.kind !== 'obj') return;
-    const g = s.obj.meta?.g; if (!g) return;
-    const objs = this.now(this.objs, s.page); if (!objs) return;
-    const mates = objs.filter(o => o.meta?.g === g && o !== s.obj);
-    if (mates.length) this.more = mates.map(o => ({ kind: 'obj', page: s.page, key: s.key, obj: o } as Sel));
+    const g = this.groupOf(s); if (!g) return;
+    const key = this.V.pages[s.page].key;
+    const objs = this.now(this.objs, s.page) || [];
+    const runs = this.now(this.runs, s.page) || [];
+    const mates: Sel[] = [
+      ...objs.filter(o => o.meta?.g === g && !(s.kind === 'obj' && o === s.obj)).map(o => ({ kind: 'obj', page: s.page, key, obj: o } as Sel)),
+      ...runs.filter(r => r.g === g && !(s.kind === 'run' && r.objs[0] === s.run.objs[0])).map(r => ({ kind: 'run', page: s.page, key, run: r } as Sel)),
+    ];
+    if (mates.length) this.more = mates;
   }
-  /** 고른 객체 여럿을 한 묶음으로 */
+  /** 묶기/풀기 대상: 같은 페이지의 도형·글자 선택 (대표 손잡이로 추림) */
+  private groupSel() {
+    const page = this.sel!.page;
+    const sel = this.allSel().filter(x => x.kind !== 'annot' && x.page === page) as Exclude<Sel, { kind: 'annot' }>[];
+    const key = this.V.pages[page].key;
+    const objs = sel.flatMap(x => x.kind === 'run' ? x.run.objs : (x.obj.objs || [x.obj.h]));
+    const firsts = sel.map(x => x.kind === 'run' ? x.run.objs[0] : (x.obj.objs || [x.obj.h])[0]);
+    return { sel, page, key, objs, firsts };
+  }
+  /** 고른 것(도형·글자)들을 한 묶음으로 */
   async group() {
-    const sel = this.allSel().filter(x => x.kind === 'obj' && x.page === this.sel!.page) as Extract<Sel, { kind: 'obj' }>[];
+    const { sel, page, key, objs, firsts } = this.groupSel();
     if (sel.length < 2) return;
-    const id = this.doc.id, key = sel[0].key, page = sel[0].page;
-    const objs = sel.flatMap(x => x.obj.objs || [x.obj.h]);
-    const firsts = sel.map(x => (x.obj.objs || [x.obj.h])[0]);
+    const id = this.doc.id;
     const gid = (Date.now() % 1e8) * 1000 + Math.floor(Math.random() * 1000);
     try {
       const res = await this.E.call<{ before: any[] }>('setGroup', [id, key, objs, gid]);
       this.push({ label: '묶기', keys: [key], undo: () => this.E.call('restoreGroup', [id, key, res.before]), redo: () => this.E.call('setGroup', [id, key, objs, gid]) });
       this.changed(key);
-      await this.reselectObjs(page, firsts);
-      toast('객체를 묶었습니다.');
+      await this.reselectMixed(page, firsts);
+      toast('글자·도형을 묶었습니다.');
     } catch (e: any) { toast('묶지 못했습니다: ' + e.message); }
   }
   /** 고른 묶음을 푼다 */
   async ungroup() {
-    const sel = this.allSel().filter(x => x.kind === 'obj' && x.page === this.sel!.page) as Extract<Sel, { kind: 'obj' }>[];
+    const { sel, page, key, objs, firsts } = this.groupSel();
     if (!sel.length) return;
-    const id = this.doc.id, key = sel[0].key, page = sel[0].page;
-    const objs = sel.flatMap(x => x.obj.objs || [x.obj.h]);
-    const firsts = sel.map(x => (x.obj.objs || [x.obj.h])[0]);
+    const id = this.doc.id;
     try {
       const res = await this.E.call<{ before: any[] }>('setGroup', [id, key, objs, 0]);
       this.push({ label: '묶기 풀기', keys: [key], undo: () => this.E.call('restoreGroup', [id, key, res.before]), redo: () => this.E.call('setGroup', [id, key, objs, 0]) });
       this.changed(key);
-      await this.reselectObjs(page, firsts);
+      await this.reselectMixed(page, firsts);
       toast('묶음을 풀었습니다.');
     } catch (e: any) { toast('풀지 못했습니다: ' + e.message); }
   }
@@ -591,6 +603,17 @@ export class Editor {
     const objs = await this.getObjs(page);
     const key = this.V.pages[page].key;
     const all = firsts.map(h0 => objs.find(o => (o.objs || [o.h]).includes(h0))).filter(Boolean).map(o => ({ kind: 'obj', page, key, obj: o } as Sel));
+    this.sel = all[0] || null; this.more = all.slice(1); this.paintPage(page); this.renderProps(); this.app.updateStatus();
+  }
+  /** 도형·글자가 섞인 선택을 대표 손잡이로 다시 찾는다 */
+  private async reselectMixed(page: number, firsts: number[]) {
+    const [objs, runs] = await Promise.all([this.getObjs(page), this.getRuns(page)]);
+    const key = this.V.pages[page].key;
+    const all = firsts.map(h0 => {
+      const o = objs.find(x => (x.objs || [x.h]).includes(h0)); if (o) return { kind: 'obj', page, key, obj: o } as Sel;
+      const r = runs.find(x => x.objs.includes(h0)); if (r) return { kind: 'run', page, key, run: r } as Sel;
+      return null;
+    }).filter(Boolean) as Sel[];
     this.sel = all[0] || null; this.more = all.slice(1); this.paintPage(page); this.renderProps(); this.app.updateStatus();
   }
   /** 글상자 속성: 선택한 글상자를 새 속성으로 다시 만든다 */
@@ -697,6 +720,17 @@ export class Editor {
       if (x !== this.sel || this.more.length) continue;
       const hs = 7 / this.V.zoom;
       for (const [name, hx, hy] of this.handles(r)) svg.append(svgEl('rect', { class: 'handle h-' + name, x: hx - hs / 2, y: hy - hs / 2, width: hs, height: hs }));
+      // 모서리 둥글기 손잡이 (사각형 도형 하나일 때) + 끌 때 둥근 미리보기
+      if (this.rectShape()) {
+        const dragging = this.drag?.kind === 'corner' && this.drag.page === pe.index;
+        const radii: number[] = dragging ? this.drag.radii : this.curRadii();
+        if (dragging) svg.append(svgEl('path', { class: 'rc-preview', d: this.roundRectPathD(r, radii) }));
+        const lim = Math.min(r.w, r.h) / 2, minV = 9 / this.V.zoom;
+        const pos = radii.map(v => Math.max(minV, Math.min(v, lim)));
+        const hp: [number, number][] = [[r.x + pos[0], r.y + pos[0]], [r.x + r.w - pos[1], r.y + pos[1]], [r.x + r.w - pos[2], r.y + r.h - pos[2]], [r.x + pos[3], r.y + r.h - pos[3]]];
+        const rs = 5 / this.V.zoom;
+        for (const [hx, hy] of hp) svg.append(svgEl('circle', { class: 'rc-handle', cx: hx, cy: hy, r: rs }));
+      }
     }
     // 스냅 안내선
     if (this.drag?.kind === 'move' && this.drag.page === pe.index && this.drag.snap) {
@@ -717,6 +751,59 @@ export class Editor {
     const hs = 8 / this.V.zoom;
     for (const [n, hx, hy] of this.handles(r)) if (Math.abs(x - hx) <= hs && Math.abs(y - hy) <= hs) return n;
     return null;
+  }
+  /* ── 모서리 둥글기(곡률) 손잡이: 사각형 도형 하나를 골랐을 때만 ── */
+  /** 지금 고른 것이 사각형 도형 하나면 그 선택을 돌려준다 */
+  private rectShape(): Extract<Sel, { kind: 'obj' }> | null {
+    const s = this.sel;
+    return s?.kind === 'obj' && s.obj.type === 'shape' && s.obj.meta?.kind === 'rect' && !this.more.length ? s : null;
+  }
+  /** 사각형의 네 모서리 둥글기 [좌상, 우상, 우하, 좌하] */
+  private curRadii(): number[] { const s = this.rectShape(); const r = s?.obj.meta?.r; return Array.isArray(r) && r.length === 4 ? r.map(Number) : [0, 0, 0, 0]; }
+  /** 둥글기 손잡이 위치: [모서리번호(0좌상·1우상·2우하·3좌하), 화면x, 화면y] */
+  private cornerHandles(r: Rect): [number, number, number][] {
+    if (!this.rectShape()) return [];
+    const lim = Math.min(r.w, r.h) / 2, minV = 9 / this.V.zoom;
+    const rad = this.curRadii().map(v => Math.max(minV, Math.min(v, lim)));
+    return [
+      [0, r.x + rad[0], r.y + rad[0]],
+      [1, r.x + r.w - rad[1], r.y + rad[1]],
+      [2, r.x + r.w - rad[2], r.y + r.h - rad[2]],
+      [3, r.x + rad[3], r.y + r.h - rad[3]],
+    ];
+  }
+  private cornerAt(x: number, y: number): number | null {
+    const r = this.selRect(); if (!r || !this.rectShape()) return null;
+    const hs = 8 / this.V.zoom;
+    for (const [i, hx, hy] of this.cornerHandles(r)) if (Math.abs(x - hx) <= hs && Math.abs(y - hy) <= hs) return i;
+    return null;
+  }
+  /** 손잡이에서 끌기 시작: 둥글기 손잡이를 먼저 보고, 없으면 크기 손잡이 */
+  private startHandleDrag(s: Extract<Sel, { kind: 'obj' }>, page: number, x: number, y: number): boolean {
+    const cn = this.cornerAt(x, y);
+    if (cn !== null) { const r0 = this.curRadii(); this.drag = { kind: 'corner', page, x0: x, y0: y, corner: cn, r0, radii: r0.slice(), rect: { ...s.obj.rect } }; return true; }
+    const hn = this.handleAt(x, y);
+    if (hn) { const r0 = { ...s.obj.rect }; this.drag = { kind: 'resize', page, x0: x, y0: y, handle: hn, r0, r: r0 }; return true; }
+    return false;
+  }
+  /** 둥근 사각형 외곽선 SVG 경로 (미리보기용, 화면 좌표) */
+  private roundRectPathD(r: Rect, radii: number[]): string {
+    const lim = Math.min(r.w, r.h) / 2, [tl, tr, br, bl] = radii.map(v => Math.max(0, Math.min(v, lim)));
+    const x = r.x, y = r.y, w = r.w, h = r.h;
+    return `M ${x + tl} ${y} L ${x + w - tr} ${y} A ${tr} ${tr} 0 0 1 ${x + w} ${y + tr}`
+      + ` L ${x + w} ${y + h - br} A ${br} ${br} 0 0 1 ${x + w - br} ${y + h}`
+      + ` L ${x + bl} ${y + h} A ${bl} ${bl} 0 0 1 ${x} ${y + h - bl}`
+      + ` L ${x} ${y + tl} A ${tl} ${tl} 0 0 1 ${x + tl} ${y} Z`;
+  }
+  /** 사각형 모서리 둥글기 적용 */
+  private async applyCorners(rect: Rect, radii: number[]) {
+    const s = this.sel; if (s?.kind !== 'obj') return;
+    const id = this.doc.id, key = s.key, objs = s.obj.objs || [s.obj.h];
+    try {
+      const ch = await this.E.call<ObjChange>('setCorners', [id, key, objs, rect, radii]);
+      this.objEntry('모서리 둥글기', ch);
+      await this.reselectObj(s.page, ch.added[0]?.h);
+    } catch (e: any) { toast('둥글기를 주지 못했습니다: ' + e.message); }
   }
   /** 스냅 기준선: 고른 것을 뺀 다른 객체들의 모서리·가운데와 페이지 가장자리·복판 */
   private snapCandidates(page: number): { xs: number[]; ys: number[] } {
@@ -784,6 +871,7 @@ export class Editor {
 
   private hoverAt(page: number, x: number, y: number) {
     if ((this.tool === 'select' || SHAPE_TOOLS.has(this.tool)) && this.sel?.page === page) {
+      if (this.cornerAt(x, y) !== null && this.V.interaction) { this.V.interaction.cursor = 'crosshair'; return; }
       const hn = this.handleAt(x, y);
       if (hn && this.V.interaction) { this.V.interaction.cursor = ({ nw: 'nwse-resize', se: 'nwse-resize', ne: 'nesw-resize', sw: 'nesw-resize', n: 'ns-resize', s: 'ns-resize', e: 'ew-resize', w: 'ew-resize' } as any)[hn]; return; }
     }
@@ -814,8 +902,7 @@ export class Editor {
     if (t === 'select') {
       const s = this.sel;
       if (s && s.page === page && s.kind === 'obj') {
-        const hn = this.handleAt(x, y);
-        if (hn) { const r0 = { ...s.obj.rect }; this.drag = { kind: 'resize', page, x0: x, y0: y, handle: hn, r0, r: r0 }; return true; }
+        if (this.startHandleDrag(s, page, x, y)) return true;
       }
       const addMod = e.shiftKey || e.ctrlKey || e.metaKey; // Shift·Ctrl(⌘)로 여러 개 선택
       const copyMod = e.ctrlKey || e.metaKey || e.altKey; // Ctrl(⌘)·Alt 끌기 = 복사 (Shift까지 누르면 축 고정 복사)
@@ -849,8 +936,7 @@ export class Editor {
     if (SHAPE_TOOLS.has(t)) {
       const s = this.sel;
       if (s?.kind === 'obj' && s.page === page) {
-        const hn = this.handleAt(x, y);
-        if (hn) { const r0 = { ...s.obj.rect }; this.drag = { kind: 'resize', page, x0: x, y0: y, handle: hn, r0, r: r0 }; return true; }
+        if (this.startHandleDrag(s, page, x, y)) return true;
         if (t === 'textbox' && inRect(s.obj.rect, x, y, 2)) { this.drag = { kind: 'move', page, x0: x, y0: y, dx: 0, dy: 0, moved: false }; return true; }
       }
       const o = t === 'textbox' ? this.hitObj(page, x, y) : null;
@@ -948,6 +1034,15 @@ export class Editor {
       if (nh < min) { if (hn.includes('n')) ny -= min - nh; nh = min; }
       d.r = { x: nx, y: ny, w: nw, h: nh };
       this.paintPage(d.page);
+    } else if (d.kind === 'corner') {
+      // 모서리 둥글기: 안쪽으로 끌면 둥글어진다. Shift면 네 모서리 동시, 아니면 해당 모서리만.
+      const dx = x - d.x0, dy = y - d.y0;
+      const sign: [number, number][] = [[1, 1], [-1, 1], [-1, -1], [1, -1]]; // 좌상·우상·우하·좌하의 안쪽 방향
+      const [sx, sy] = sign[d.corner];
+      const lim = Math.min(d.rect.w, d.rect.h) / 2;
+      const nr = Math.max(0, Math.min(d.r0[d.corner] + (sx * dx + sy * dy) / 2, lim));
+      d.radii = e.shiftKey ? [nr, nr, nr, nr] : d.r0.map((v: number, i: number) => i === d.corner ? nr : Math.min(v, lim));
+      this.paintPage(d.page);
     } else if (d.kind === 'textsel') {
       d.x = x; d.y = y;
       if (this.V.sel) this.V.getText(page).then(td => { if (!this.V.sel) return; this.V.sel.b = { page, idx: (this.V as any).charAt(td, x, y, false) }; this.V.redrawSel(); });
@@ -976,6 +1071,7 @@ export class Editor {
       else if (d.kind === 'move' && !d.moved && d.toggle) { this.toggleSel(d.toggle); this.paintPage(d.page); this.renderProps(); this.app.updateStatus(); }
       else if (d.kind === 'move' && d.moved && this.sel) await this.moveSel(d.dx, d.dy);
       else if (d.kind === 'resize' && this.sel?.kind === 'obj' && !this.sameRect(d.r, d.r0)) await this.resizeSel(d.r0, d.r, d.handle);
+      else if (d.kind === 'corner' && this.sel?.kind === 'obj' && d.radii.some((v: number, i: number) => Math.abs(v - d.r0[i]) > 0.1)) await this.applyCorners(d.rect, d.radii);
       else if (d.kind === 'textsel') {
         const made = await this.markupFromSelection();
         // 고를 수 있는 글자가 없던 곳(스캔 문서·이미지 등)에서 형광펜을 끌면 네모로 칠한다
@@ -1059,6 +1155,14 @@ export class Editor {
     this.updateUndo(); this.renderProps(); this.refreshAnnotList();
     toast(`${dir === 'undo' ? '되돌림' : '다시 함'}: ${e.label}`, 1400);
   }
+  /** ObjChange 하나를 되돌리기 묶음에 넣을 수 있는 엔트리로 (push는 하지 않음) */
+  private objChange(ch: ObjChange) {
+    const id = this.doc.id;
+    return {
+      undo: async () => { await this.E.call('detach', [id, ch.key, ch.gen, ch.added]); await this.E.call('attach', [id, ch.key, ch.gen, ch.removed]); },
+      redo: async () => { await this.E.call('detach', [id, ch.key, ch.gen, ch.removed]); await this.E.call('attach', [id, ch.key, ch.gen, ch.added]); },
+    };
+  }
   private objEntry(label: string, ch: ObjChange) {
     const id = this.doc.id;
     this.push({
@@ -1125,6 +1229,16 @@ export class Editor {
     if (!ta) return;
     ta.classList.add('cover');
     if (run.invisible) { ta.classList.add('ocr'); ta.title = '스캔 글자(OCR)를 고칩니다: 그림 속 글자를 종이색으로 덮고 새 글자를 씁니다'; }
+    // 편집 중에도 Ctrl+B/I/U가 먹히게 (textarea가 단축키를 삼키지 않도록 가로챈다)
+    ta.addEventListener('keydown', e => {
+      const k = e.key.toLowerCase();
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && (k === 'b' || k === 'i' || k === 'u')) {
+        e.preventDefault(); e.stopPropagation();
+        const kind = k === 'b' ? 'bold' : k === 'i' ? 'italic' : 'underline';
+        const cur = kind === 'bold' ? run.bold : kind === 'italic' ? run.italic : run.underline;
+        void this.setText(kind as 'bold' | 'italic' | 'underline', !cur);
+      }
+    });
     let done = false;
     const commit = async (cancel = false) => {
       if (done) return; done = true; this.editing = null;
@@ -1141,8 +1255,18 @@ export class Editor {
           return;
         }
         if (!text) { const ch = await this.E.call<ObjChange>('removeObjs', [this.doc.id, key, run.objs]); this.objEntry('글자 삭제', ch); return; }
+        const hadU = run.uobjs?.length ? [...run.uobjs] : null;
         const ch = await this.E.call<ObjChange>('editRun', [this.doc.id, key, run.objs, text]);
-        this.objEntry('글자 수정', ch);
+        if (hadU) {
+          // 밑줄이 있던 글줄을 고쳤으면: 옛 밑줄을 지우고 새 글줄 폭에 맞춰 다시 긋는다 (한 번의 되돌리기로)
+          const entries = [this.objChange(ch)]; const keys = new Set<number>([ch.key]);
+          const rm = await this.E.call<ObjChange>('removeObjs', [this.doc.id, key, hadU]);
+          entries.push(this.objChange(rm)); keys.add(rm.key);
+          const nr = (await this.getRuns(page)).find(r => r.objs.includes(ch.added[0]?.h));
+          if (nr) { const ad = await this.E.call<ObjChange>('underlineObjs', [this.doc.id, key, nr.objs, true]); entries.push(this.objChange(ad)); keys.add(ad.key); }
+          this.pushGroup('글자 수정', [...keys], entries);
+          for (const k of keys) this.changed(k);
+        } else this.objEntry('글자 수정', ch);
         if (ch.substituted && !this.warnedSub) { this.warnedSub = true; toast('원래 글꼴에 없는 글자가 있어 그 줄은 Noto Sans KR 글꼴로 넣었습니다. 글자로 저장되어 검색·복사가 됩니다.', 5200); }
       } catch (e: any) { toast('글자를 고치지 못했습니다: ' + e.message); }
     };
@@ -1263,7 +1387,7 @@ export class Editor {
   }
 
   /* ───────────── 선택한 것 옮기기 / 크기 / 삭제 ───────────── */
-  private selObjs(): number[] { return this.allSel().flatMap(s => s.kind === 'run' ? s.run.objs : s.kind === 'obj' ? (s.obj.objs || [s.obj.h]) : []); }
+  private selObjs(): number[] { return this.allSel().flatMap(s => s.kind === 'run' ? [...s.run.objs, ...(s.run.uobjs || [])] : s.kind === 'obj' ? (s.obj.objs || [s.obj.h]) : []); }
   private async moveSel(dx: number, dy: number, merge = false, defer = false) {
     const s = this.sel; if (!s || s.kind === 'annot') return;
     const id = this.doc.id, key = s.key, objs = this.selObjs();
@@ -2080,12 +2204,12 @@ export class Editor {
     // 이미 고른 것들 안을 누르면 그 선택을 유지하고, 아니면 누른 것 하나(묶음이면 묶음 전체)를 고른다
     if (hit) {
       const already = this.allSel().some(q => q.page === page && this.sameRect(this.rectOf(q), this.rectOf(hit)));
-      if (!already) { this.sel = hit; this.more = []; if (obj) this.expandGroup(this.sel); }
+      if (!already) { this.sel = hit; this.more = []; this.expandGroup(this.sel); }
     }
     this.paintPage(page); this.renderProps();
-    const objSel = this.allSel().filter(q => q.kind === 'obj') as Extract<Sel, { kind: 'obj' }>[];
-    const canGroup = this.more.length > 0 && objSel.length === this.allSel().length && objSel.length >= 2;
-    const grouped = objSel.some(q => q.obj.meta?.g);
+    const all = this.allSel();
+    const canGroup = all.length >= 2 && all.every(q => q.kind !== 'annot');
+    const grouped = all.some(q => this.groupOf(q));
     menu({ x: e.clientX, y: e.clientY }, [
       ...(run ? [{ label: '이 글자 수정', icon: 'editText' as IconName, hint: 'Enter', action: () => this.openRunEditor(page, run) }] : []),
       ...(canGroup && !grouped ? [{ label: '묶기', icon: 'layers' as IconName, action: () => this.group() }] : []),

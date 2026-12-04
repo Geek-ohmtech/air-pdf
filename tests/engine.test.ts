@@ -449,6 +449,56 @@ await t('객체 묶기 / 풀기 (메타에 묶음 번호)', () => {
   ok(!gOf(a) && !gOf(b), '되돌리기(원래 묶음 없음 상태)로 복원');
 });
 
+await t('사각형 모서리 둥글기 (곡률) 넣고 빼기·크기 바꿔도 유지', () => {
+  const id = E.open(makeDoc()).docId!; const k = E.keys(id)[0];
+  const rect = E.addShape(id, k, { kind: 'rect', x: 100, y: 300, w: 120, h: 80, stroke: '#111', width: 2 }).added[0].h;
+  const metaOf = (h: number) => E.pageObjects(id, k).find(o => (o.objs || [o.h]).includes(h))?.meta;
+  const info = () => E.pageObjects(id, k).find(o => o.meta?.kind === 'rect')!;
+  ok(!metaOf(rect)?.r, '처음엔 둥글기 없음');
+  // 네 모서리 모두 12 (Shift로 전체 조정에 해당)
+  let r = info().rect;
+  const ch = E.setCorners(id, k, info().objs || [info().h], r, [12, 12, 12, 12]);
+  let m = metaOf(ch.added[0].h);
+  ok(m?.r && m.r.every((v: number) => Math.abs(v - 12) < 0.01), '네 모서리에 둥글기 12 적용');
+  // 한 모서리만 (Shift 없이)
+  r = info().rect;
+  const ch2 = E.setCorners(id, k, info().objs || [info().h], r, [20, 0, 0, 0]);
+  m = metaOf(ch2.added[0].h);
+  ok(m?.r && Math.abs(m.r[0] - 20) < 0.01 && m.r[1] === 0, '한 모서리만 둥글게');
+  // 과도한 값은 짧은 변의 절반으로 제한
+  r = info().rect;
+  const lim = Math.min(r.w, r.h) / 2;
+  const ch3 = E.setCorners(id, k, info().objs || [info().h], r, [999, 999, 999, 999]);
+  m = metaOf(ch3.added[0].h);
+  ok(m?.r && m.r.every((v: number) => v <= lim + 0.01), `너무 큰 둥글기는 변 절반(${lim.toFixed(0)})으로 제한`);
+  // 크기를 바꿔도 둥글기 메타 유지 (reshape가 m.r 전달)
+  const o = info();
+  const ch4 = E.reshape(id, k, o.objs || [o.h], { x: o.rect.x, y: o.rect.y, w: 200, h: 150 });
+  ok(metaOf(ch4.added[0].h)?.r, '크기를 바꿔도 둥글기 유지');
+  // 둥글기 0으로 되돌리기
+  const o2 = info();
+  const ch5 = E.setCorners(id, k, o2.objs || [o2.h], o2.rect, [0, 0, 0, 0]);
+  ok(metaOf(ch5.added[0].h)?.r.every((v: number) => v === 0), '둥글기 0으로 되돌림');
+});
+
+await t('글자와 도형을 함께 묶기 (글줄에 묶음 번호 노출)', () => {
+  const id = E.open(makeDoc()).docId!; const k = E.keys(id)[0];
+  const run = E.textRuns(id, k)[0];
+  const rect = E.addShape(id, k, { kind: 'rect', x: 300, y: 400, w: 60, h: 40, stroke: '#111', width: 1 }).added[0].h;
+  const gid = 55123;
+  // 글자 글리프 + 도형을 한 묶음으로
+  E.setGroup(id, k, [...run.objs, rect], gid);
+  const r2 = E.textRuns(id, k).find(r => r.text === run.text)!;
+  const shapeG = E.pageObjects(id, k).find(o => (o.objs || [o.h]).includes(rect))?.meta?.g;
+  ok(r2.g === gid, '글줄에 묶음 번호가 노출됨');
+  ok(shapeG === gid, '도형도 같은 묶음 번호');
+  ok(r2.text === run.text && r2.objs.length === run.objs.length, '묶어도 글줄 내용·글자수 그대로');
+  // 풀기
+  E.setGroup(id, k, [...run.objs, rect], 0);
+  const r3 = E.textRuns(id, k).find(r => r.text === run.text)!;
+  ok(!r3.g, '풀면 글줄 묶음 번호 사라짐');
+});
+
 await t('굵게·기울임·밑줄 켜고 끄기 (해제 포함)', () => {
   const id = E.open(makeDoc()).docId!; const k = E.keys(id)[0];
   const first = () => E.textRuns(id, k)[0];
@@ -465,8 +515,19 @@ await t('굵게·기울임·밑줄 켜고 끄기 (해제 포함)', () => {
   ok(!r.italic, '기울임 풀림');
   const ch = E.underlineObjs(id, k, objs, true); r = first();
   ok(r.underline && ch.added.length === 1, '밑줄 켜짐(선 1개 추가)');
-  const ch2 = E.underlineObjs(id, k, objs, false); r = first();
+  ok(r.uobjs && r.uobjs.length === 1 && r.uobjs[0] === ch.added[0].h, '밑줄이 그 글줄에 귀속됨(uobjs)');
+  // 글자+밑줄을 함께 옮기면 밑줄도 따라와 그대로 귀속된다 (선택도구 이동 = selObjs에 uobjs 포함)
+  const x0 = r.rect.x;
+  E.transformObjs(id, k, E.pageGen(id, k), [...r.objs, ...r.uobjs!], 25, 0); r = first();
+  ok(r.underline && Math.abs(r.rect.x - (x0 + 25)) < 2, '글자와 함께 옮겨도 밑줄이 유지·귀속됨');
+  const ch2 = E.underlineObjs(id, k, r.objs, false); r = first();
   ok(!r.underline && ch2.removed.length === 1, '밑줄 풀림(선 1개 제거)');
+  // 글자+밑줄을 함께 지우면 둘 다 사라진다 (밑줄 선이 유령으로 남지 않는다)
+  E.underlineObjs(id, k, r.objs, true); r = first();
+  const nRuns = E.textRuns(id, k).length, delText = r.text;
+  const rmCh = E.removeObjs(id, k, [...r.objs, ...r.uobjs!]);
+  const after = E.textRuns(id, k);
+  ok(rmCh.removed.length >= 2 && after.length === nRuns - 1 && !after.some(x => x.text === delText && x.underline), '글자와 함께 지우면 밑줄도 사라짐');
 });
 
 await t('문서 속 네모 체크박스(□ 글리프) 찾기', () => {
