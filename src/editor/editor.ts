@@ -660,10 +660,10 @@ export class Editor {
     if (t === 'note') { this.placeNote(page, x, y); return true; }
     if (t === 'check') { this.placeCheck(page, x, y); return true; }
     if (t === 'highlight' || t === 'underline' || t === 'strike') {
+      this.drag = { kind: 'textsel', page, x0: x, y0: y, x, y };
       this.V.getText(page).then(td => {
         const idx = (this.V as any).charAt(td, x, y, false);
         this.V.sel = { a: { page, idx }, b: { page, idx } };
-        this.drag = { kind: 'textsel', page };
       });
       return true;
     }
@@ -709,8 +709,9 @@ export class Editor {
       if (nh < min) { if (hn.includes('n')) ny -= min - nh; nh = min; }
       d.r = { x: nx, y: ny, w: nw, h: nh };
       this.paintPage(d.page);
-    } else if (d.kind === 'textsel' && this.V.sel) {
-      this.V.getText(page).then(td => { if (!this.V.sel) return; this.V.sel.b = { page, idx: (this.V as any).charAt(td, x, y, false) }; this.V.redrawSel(); });
+    } else if (d.kind === 'textsel') {
+      d.x = x; d.y = y;
+      if (this.V.sel) this.V.getText(page).then(td => { if (!this.V.sel) return; this.V.sel.b = { page, idx: (this.V as any).charAt(td, x, y, false) }; this.V.redrawSel(); });
     } else if (d.kind === 'ink' && page === d.page) {
       const last = d.pts[d.pts.length - 1];
       if (Math.hypot(x - last[0], y - last[1]) * this.V.zoom < 1.5) return;
@@ -734,7 +735,17 @@ export class Editor {
     try {
       if (d.kind === 'move' && d.moved && this.sel) await this.moveSel(d.dx, d.dy);
       else if (d.kind === 'resize' && this.sel?.kind === 'obj' && !this.sameRect(d.r, d.r0)) await this.resizeSel(d.r0, d.r, d.handle);
-      else if (d.kind === 'textsel') await this.markupFromSelection();
+      else if (d.kind === 'textsel') {
+        const made = await this.markupFromSelection();
+        // 고를 수 있는 글자가 없던 곳(스캔 문서·이미지 등)에서 형광펜을 끌면 네모로 칠한다
+        if (!made && this.tool === 'highlight') {
+          const r = { x: Math.min(d.x0, d.x), y: Math.min(d.y0, d.y), w: Math.abs(d.x - d.x0), h: Math.abs(d.y - d.y0) };
+          if (r.w * this.V.zoom > 4 && r.h * this.V.zoom > 4) {
+            const aid = await this.E.call<number>('addAnnot', [this.doc.id, key, { subtype: ANNOT.HIGHLIGHT, quads: [r], color: this.props.hl, opacity: this.props.opacity }]);
+            this.annotEntry('형광펜', key, aid);
+          }
+        }
+      }
       else if (d.kind === 'marquee') await this.marqueeDone(d);
       else if (d.kind === 'ink' && d.free) {
         const ch = await this.E.call<ObjChange>('addFree', [this.doc.id, key, { points: d.pts, stroke: this.props.stroke, width: this.props.width }]);
@@ -1288,13 +1299,15 @@ export class Editor {
   }
 
   /* ───────────── 주석 ───────────── */
-  private async markupFromSelection() {
+  /** 고른 글자에 형광펜·밑줄·취소선을 넣는다. 하나라도 넣었으면 true */
+  private async markupFromSelection(): Promise<boolean> {
     const parts = this.V.selection();
     this.V.clearSelection();
-    if (!parts.length) return;
+    if (!parts.length) return false;
     const t = this.tool;
     const subtype = t === 'highlight' ? ANNOT.HIGHLIGHT : t === 'underline' ? ANNOT.UNDERLINE : ANNOT.STRIKEOUT;
     const label = t === 'highlight' ? '형광펜' : t === 'underline' ? '밑줄' : '취소선';
+    let made = false;
     for (const part of parts) {
       if (!part.rects.length) continue;
       const key = this.V.pages[part.page].key;
@@ -1302,8 +1315,9 @@ export class Editor {
         subtype, quads: part.rects, color: t === 'highlight' ? this.props.hl : this.props.annotColor,
         opacity: t === 'highlight' ? this.props.opacity : undefined, contents: part.text.trim().slice(0, 500),
       }]);
-      this.annotEntry(label, key, aid);
+      this.annotEntry(label, key, aid); made = true;
     }
+    return made;
   }
   /** 체크 표시 넣기: 누른 곳의 네모 칸을 찾아 크기·위치를 맞추고, 못 찾으면 기본 크기로 */
   private async placeCheck(page: number, x: number, y: number) {
