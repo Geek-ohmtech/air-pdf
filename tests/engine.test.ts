@@ -434,6 +434,26 @@ await t('겹친 순서 바꾸기', async () => {
   ok(order().join() === '#00ff00,#ff0000,#0000ff', '한 단계 뒤로: 겹친 파랑 밑으로 → ' + order().join());
 });
 
+await t('굵게·기울임·밑줄 켜고 끄기 (해제 포함)', () => {
+  const id = E.open(makeDoc()).docId!; const k = E.keys(id)[0];
+  const first = () => E.textRuns(id, k)[0];
+  let r = first();
+  const objs = r.objs;
+  ok(!r.bold && !r.italic && !r.underline, '처음엔 보통 글자');
+  E.setTextStyle(id, k, objs, { bold: true }); r = first();
+  ok(r.bold, '굵게 켜짐');
+  E.setTextStyle(id, k, objs, { bold: false }); r = first();
+  ok(!r.bold, '굵게 다시 풀림(해제 동작)');
+  E.setTextStyle(id, k, objs, { italic: true }); r = first();
+  ok(r.italic, '기울임 켜짐');
+  E.setTextStyle(id, k, objs, { italic: false }); r = first();
+  ok(!r.italic, '기울임 풀림');
+  const ch = E.underlineObjs(id, k, objs, true); r = first();
+  ok(r.underline && ch.added.length === 1, '밑줄 켜짐(선 1개 추가)');
+  const ch2 = E.underlineObjs(id, k, objs, false); r = first();
+  ok(!r.underline && ch2.removed.length === 1, '밑줄 풀림(선 1개 제거)');
+});
+
 await t('문서 속 네모 체크박스(□ 글리프) 찾기', () => {
   const bytes = new Uint8Array(fs.readFileSync(NM + '../tests/fixtures/checkbox.pdf'));
   const id = E.open(bytes).docId!; const k = E.keys(id)[0];

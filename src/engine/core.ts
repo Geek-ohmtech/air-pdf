@@ -737,29 +737,36 @@ export class PdfEngine {
   }
 
   /** 글자 객체의 색·굵게를 바꾼다. 되돌리기용으로 바꾸기 전 상태를 돌려준다 */
-  setTextStyle(docId: number, key: number, objs: number[], style: { color?: string; bold?: boolean }) {
+  setTextStyle(docId: number, key: number, objs: number[], style: { color?: string; bold?: boolean; italic?: boolean }) {
     const d = this.D(docId); const pc = this.pageByKey(d, key); this.assertOwned(pc, objs);
     const also = this.liftObjs(d, pc, objs);
     const before = objs.map(o => this.textStyleOf(o));
+    const ITAL = 0.21; // 기울임 전단량 (≈12°)
     for (const o of objs) {
       const cur = this.textStyleOf(o);
       const rgb = style.color ? [...fromHex(style.color), cur.fill[3]] : cur.fill;
       this.P.FPDFPageObj_SetFillColor(o, rgb[0], rgb[1], rgb[2], rgb[3]);
-      const bold = style.bold ?? cur.mode === TEXTMODE_FILL_STROKE;
+      // 기울임: 글자 행렬의 전단량을 목표값(켜면 0.21, 끄면 0)으로 맞춘다
+      if (style.italic !== undefined) {
+        const m = cur.m, cs = this.matShear(m), delta = (style.italic ? ITAL : 0) - cs;
+        if (Math.abs(delta) > 1e-4) this.setMatrix(o, [m[0], m[1], m[2] + m[0] * delta, m[3] + m[1] * delta, m[4], m[5]]);
+      }
       if (cur.mode === TEXTMODE_INVISIBLE) continue;
+      const bold = style.bold ?? cur.mode === TEXTMODE_FILL_STROKE;
       if (bold) this.fakeBold(o, rgb, this.fontSize(o) * Math.hypot(...this.objMatrix(o).slice(2, 4) as [number, number]));
       else this.P.FPDFTextObj_SetTextRenderMode(o, TEXTMODE_FILL);
     }
     this.touch(pc);
     return { before, also };
   }
-  restoreTextStyle(docId: number, key: number, states: { h: number; fill: number[]; stroke: number[]; width: number; mode: number }[]) {
+  restoreTextStyle(docId: number, key: number, states: { h: number; fill: number[]; stroke: number[]; width: number; mode: number; m?: M6 }[]) {
     const d = this.D(docId); const pc = this.pageByKey(d, key);
     for (const s of states) {
       this.P.FPDFPageObj_SetFillColor(s.h, s.fill[0], s.fill[1], s.fill[2], s.fill[3]);
       this.P.FPDFPageObj_SetStrokeColor(s.h, s.stroke[0], s.stroke[1], s.stroke[2], s.stroke[3]);
       this.P.FPDFPageObj_SetStrokeWidth(s.h, s.width);
       this.P.FPDFTextObj_SetTextRenderMode(s.h, s.mode);
+      if (s.m) this.setMatrix(s.h, s.m);
     }
     this.touch(pc);
     return true;
@@ -771,7 +778,38 @@ export class PdfEngine {
     this.P.FPDFPageObj_GetStrokeWidth(o, p + 16);
     const width = this.f32(p + 16, 1)[0];
     this.free(p);
-    return { h: o, fill: this.objColor(o), stroke, width, mode: this.P.FPDFTextObj_GetTextRenderMode(o) };
+    return { h: o, fill: this.objColor(o), stroke, width, mode: this.P.FPDFTextObj_GetTextRenderMode(o), m: this.objMatrix(o) };
+  }
+  /** 글자 줄에 밑줄 선을 넣거나(on) 아래 깔린 밑줄 선을 지운다(off). 되돌리기용 변경 내역을 돌려준다 */
+  underlineObjs(docId: number, key: number, objs: number[], on: boolean): ObjChange {
+    const d = this.D(docId); const pc = this.pageByKey(d, key); this.assertOwned(pc, objs);
+    this.liftObjs(d, pc, objs);
+    // 글줄의 페이지 좌표 테두리와 색
+    let L = Infinity, B = Infinity, R = -Infinity, T = -Infinity;
+    for (const o of objs) { const b = this.objBounds(o); if (b) { L = Math.min(L, b[0]); B = Math.min(B, b[1]); R = Math.max(R, b[2]); T = Math.max(T, b[3]); } }
+    const gen = this.gen(d, key);
+    if (!on) {
+      const removed: { h: number; idx: number }[] = [];
+      const hits: number[] = [];
+      this.walk(pc, (o, t) => { if (t === OBJ_PATH && this.P.FPDFPageObj_CountMarks(o) && this.metaOf(o)?.t === 'uline') { const b = this.objBounds(o); if (b && b[0] < R - 0.5 && b[2] > L + 0.5 && b[3] <= B + (T - B) * 0.5 + 1 && b[3] > B - (T - B) * 1.1) hits.push(o); } }, false);
+      for (const o of hits) removed.push({ h: o, idx: this.objIndex(pc, o) });
+      for (const o of hits) this.P.FPDFPage_RemoveObject(pc.page, o);
+      this.touch(pc);
+      return { key, gen, removed, added: [], substituted: false };
+    }
+    const size = T - B || this.fontSize(objs[0]);
+    const yU = B - size * 0.12; // 기준선 바로 아래
+    const col = this.objColor(objs[0]);
+    const path = this.P.FPDFPageObj_CreateNewPath(L, yU);
+    this.P.FPDFPath_LineTo(path, R, yU);
+    this.P.FPDFPageObj_SetStrokeColor(path, col[0], col[1], col[2], 255);
+    this.P.FPDFPageObj_SetStrokeWidth(path, Math.max(0.4, size * 0.055));
+    this.P.FPDFPageObj_SetLineCap(path, 0);
+    this.P.FPDFPath_SetDrawMode(path, 0, true);
+    this.P.FPDFPage_InsertObject(pc.page, path);
+    this.setObjMeta(d, path, { t: 'uline' });
+    this.touch(pc);
+    return { key, gen, removed: [], added: [{ h: path, idx: this.P.FPDFPage_CountObjects(pc.page) - 1 }], substituted: false };
   }
 
   /* ───────────── 원본 글자 편집 (페이지 객체) ───────────── */
@@ -855,7 +893,26 @@ export class PdfEngine {
       }
       if (cur) runs.push(this.makeRun(pc, cur.items, cur.text));
     }
+    // 밑줄: 우리가 넣은 밑줄 선(메타 t:'uline')이 글줄 밑에 깔려 있으면 표시한다
+    const ulines = this.underlineRects(pc);
+    if (ulines.length) for (const run of runs) {
+      const rr = run.rect; // 화면(표시) 좌표
+      run.underline = ulines.some(u => u.x < rr.x + rr.w - 1 && u.x + u.w > rr.x + 1 && u.y > rr.y + rr.h * 0.55 && u.y < rr.y + rr.h * 1.6);
+    }
     return runs;
+  }
+  /** 우리가 넣은 밑줄 선들의 화면 좌표 사각형 */
+  private underlineRects(pc: PageCtx): Rect[] {
+    const out: Rect[] = [];
+    this.walk(pc, (o, t, fm) => {
+      if (t !== OBJ_PATH) return;
+      if (this.P.FPDFPageObj_CountMarks(o) === 0) return;
+      const mt = this.metaOf(o); if (mt?.t !== 'uline') return;
+      let bb = this.objBounds(o); if (!bb) return;
+      if (fm) bb = this.mapBounds(bb, fm);
+      out.push(this.toDisp(pc, bb[0], bb[1], bb[2], bb[3]));
+    }, false);
+    return out;
   }
   /** 표의 세로줄 (페이지 좌표). 글자 줄을 칸마다 나누는 데 쓴다 */
   private verticalRules(pc: PageCtx) {
@@ -898,17 +955,22 @@ export class PdfEngine {
     const f = items[0];
     const name = this.fontName(f.font);
     const weight = this.P.FPDFFont_GetWeight(f.font);
-    const ip = this.malloc(4); this.P.FPDFFont_GetItalicAngle(f.font, ip); const italic = this.M.HEAP32[ip >> 2] !== 0 || /Italic|Oblique/i.test(name); this.free(ip);
+    const ip = this.malloc(4); this.P.FPDFFont_GetItalicAngle(f.font, ip); const fontItalic = this.M.HEAP32[ip >> 2] !== 0 || /Italic|Oblique/i.test(name); this.free(ip);
+    // 글꼴 자체가 기울임이 아니어도, 우리가 넣은 전단(shear) 행렬이면 기울임으로 본다
+    const shear = this.matShear(f.m);
     const [ox, oy] = ap(pc.m, f.m[4], f.m[5]);
     return {
       objs: items.map((i: any) => i.o), text: ((items.length === 1 && items[0].raw != null ? items[0].raw : text) as string).replace(/\s+$/, ''), rect: this.toDisp(pc, l, b, r, t),
       inForm: items.some((i: any) => pc.nested?.has(i.o)),
       size: Math.round(f.vs * 10) / 10, color: toHex(f.color[0], f.color[1], f.color[2]),
-      font: name.replace(/^[A-Z]{6}\+/, ''), bold: weight >= 600 || /Bold|Black|Heavy|Semibold|Demi/i.test(name),
-      italic, embedded: !!this.P.FPDFFont_GetIsEmbedded(f.font), invisible: f.mode === TEXTMODE_INVISIBLE,
+      // 굵게: 굵은 글꼴이거나, 외곽선 겹쳐 그리기(fake bold)면 굵게로 본다
+      font: name.replace(/^[A-Z]{6}\+/, ''), bold: weight >= 600 || /Bold|Black|Heavy|Semibold|Demi/i.test(name) || f.mode === TEXTMODE_FILL_STROKE,
+      italic: fontItalic || shear > 0.1, embedded: !!this.P.FPDFFont_GetIsEmbedded(f.font), invisible: f.mode === TEXTMODE_INVISIBLE, underline: false,
       origin: { x: ox, y: oy }, angle: Math.round(-f.ang * 180 / Math.PI) % 360,
     };
   }
+  /** 글자 행렬의 전단량(y축이 x축 쪽으로 기운 정도). 똑바른 글자는 ≈0, 기울임은 0.2 안팎 */
+  private matShear(m: M6) { const d = m[0] * m[0] + m[1] * m[1]; return d ? (m[0] * m[2] + m[1] * m[3]) / d : 0; }
 
   /** 페이지에서 해당 글꼴이 이미 그린 글자 모음 (재사용 가능 여부 판단용) */
   private fontChars(pc: PageCtx, font: number) {

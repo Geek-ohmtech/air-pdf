@@ -70,6 +70,23 @@ await page.mouse.up(); await page.keyboard.up('Alt');
 await page.waitForTimeout(800);
 ok((await shapes()).length === n2 + 1, `Alt 끌기로도 복사됨 (${n2}→${(await shapes()).length})`);
 
+// Ctrl+Shift 끌기: 축 고정(수평/수직) + 복사
+{
+  const before = (await shapes()).length;
+  const b3 = (await shapes())[0].rect;
+  await selFirst(); await page.waitForTimeout(120);
+  await page.keyboard.down('Control'); await page.keyboard.down('Shift');
+  await page.mouse.move(...at(b3.x + b3.w / 2, b3.y + b3.h / 2)); await page.mouse.down();
+  // 주로 가로로, 세로로도 조금 — 축 고정이면 세로가 0이 되어야 한다
+  await page.mouse.move(...at(b3.x + b3.w / 2 + 120, b3.y + b3.h / 2 + 25), { steps: 8 });
+  await page.mouse.up(); await page.keyboard.up('Shift'); await page.keyboard.up('Control');
+  await page.waitForTimeout(800);
+  const after = await shapes();
+  ok(after.length === before + 1, `Ctrl+Shift 끌기로도 복사됨 (${before}→${after.length})`);
+  const made = after.find(s => Math.abs(s.rect.x - b3.x - 120) < 10 && Math.abs(s.rect.y - b3.y) < 6);
+  ok(!!made, `복사본이 가로로만 이동(세로 고정) Δ${made ? Math.round(made.rect.x - b3.x) + ',' + Math.round(made.rect.y - b3.y) : '없음'}`);
+}
+
 // 이미지도 복사된다(서명·사진 등 — 비트맵 복제 경로)
 const imgCount = () => ev(() => window.__app.editor.getObjs(0).then(os => os.filter(o => o.type === 'image').length));
 await ev(async () => { const blob = await (await fetch('fixtures/logo.png')).blob(); await window.__app.editor.insertImage(blob, { widthPt: 80 }); });

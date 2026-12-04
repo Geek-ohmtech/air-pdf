@@ -231,12 +231,25 @@ export class Editor {
       i.addEventListener('change', () => { const n = Math.max(min, Math.min(max, parseFloat(i.value) || v)); set(n); });
       return h('label', { class: 'prop' }, h('span', {}, label), i, h('small', {}, unit));
     };
-    const boldBtn = (on: boolean, set: (b: boolean) => void) => h('button', { class: 'tg' + (on ? ' on' : ''), type: 'button', 'aria-pressed': String(on), title: '굵게', onclick: () => set(!on) }, h('b', {}, '가'));
+    const boldBtn = (on: boolean, set: (b: boolean) => void) => h('button', { class: 'tg' + (on ? ' on' : ''), type: 'button', 'aria-pressed': String(on), title: '굵게 (Ctrl+B)', onclick: () => set(!on) }, h('b', {}, '가'));
+    const italicBtn = (on: boolean, set: (b: boolean) => void) => h('button', { class: 'tg' + (on ? ' on' : ''), type: 'button', 'aria-pressed': String(on), title: '기울임 (Ctrl+I)', onclick: () => set(!on) }, h('i', { style: { fontStyle: 'italic' } }, '가'));
+    const ulineBtn = (on: boolean, set: (b: boolean) => void) => h('button', { class: 'tg' + (on ? ' on' : ''), type: 'button', 'aria-pressed': String(on), title: '밑줄 (Ctrl+U)', onclick: () => set(!on) }, h('span', { style: { textDecoration: 'underline' } }, '가'));
     const lbl = (txt: string) => h('span', { class: 'prop-lbl' }, txt);
     if (s && this.more.length) { // 여러 개
       const all = this.allSel();
       P.append(lbl(`${all.length}개 선택됨`));
-      if (all.every(x => x.kind === 'run')) P.append(color('글자 색', '', c => this.styleMany({ color: c }), 'text'), boldBtn(false, () => this.styleMany({ bold: true })));
+      if (all.every(x => x.kind === 'run')) {
+        const rs = all.map(x => (x as Extract<Sel, { kind: 'run' }>).run);
+        const allBold = rs.every(r => r.bold), allItalic = rs.every(r => r.italic), allUline = rs.every(r => r.underline);
+        const sizes = new Set(rs.map(r => r.size)), oneSize = sizes.size === 1 ? rs[0].size : 0;
+        P.append(
+          this.fontSelect(this.props.font, f => this.fontMany(f), ''),
+          color('글자 색', '', c => this.styleMany({ color: c }), 'text'),
+          num('크기', oneSize || 12, 4, 200, 0.5, n => this.sizeMany(n)),
+          boldBtn(allBold, b => this.styleMany({ bold: b })),
+          italicBtn(allItalic, b => this.styleMany({ italic: b })),
+          ulineBtn(allUline, b => this.underlineSel(b)));
+      }
       else if (all.every(x => x.kind === 'obj' && ['shape', 'free', 'path'].includes(x.obj.type))) P.append(color('선 색', '', c => this.setShape({ stroke: c })), num('굵기', this.props.width, 0.25, 30, 0.25, n => this.setShape({ width: n })));
       P.append(h('button', { class: 'btn sm', type: 'button', title: '정렬: 고른 객체들을 서로 기준으로 맞추기', onclick: (e: MouseEvent) => this.alignMenu(e) }, icon('alignLeft'), '정렬 ▾'));
       P.append(h('button', { class: 'btn sm', type: 'button', title: '겹친 순서', onclick: (e: MouseEvent) => this.arrangeMenu(e) }, icon('layers'), '순서 ▾'));
@@ -252,6 +265,8 @@ export class Editor {
         color('글자 색', cur.color, c => this.setText('color', c), 'text'),
         num('크기', cur.size, 4, 200, 0.5, n => this.setText('size', n)),
         boldBtn(cur.bold, b => this.setText('bold', b)));
+      // 선택한 원본 글자에만 기울임·밑줄 (새로 넣는 글자는 굵게만)
+      if (run) P.append(italicBtn(run.italic, b => this.setText('italic', b)), ulineBtn(run.underline, b => this.setText('underline', b)));
     } else if (obj?.type === 'textbox' || t === 'textbox') {
       const m = obj?.type === 'textbox' ? obj.meta : { font: this.props.font, color: this.props.textColor, size: this.props.fontSize, bold: this.props.bold, align: this.props.align, border: this.props.border, fill: this.props.tbFill, bw: this.props.width };
       if (obj) P.append(lbl('글상자'));
@@ -328,9 +343,9 @@ export class Editor {
 
   /* ───────────── 선택한 것에 바로 적용 ───────────── */
   /** 글자 속성: 입력 중이면 입력 칸에, 선택한 글자 줄이 있으면 그 줄에 바로 */
-  private async setText(field: 'font' | 'color' | 'size' | 'bold', v: any) {
+  private async setText(field: 'font' | 'color' | 'size' | 'bold' | 'italic' | 'underline', v: any) {
     const map: any = { font: 'font', color: 'textColor', size: 'fontSize', bold: 'bold' };
-    (this.props as any)[map[field]] = v;
+    if (map[field]) (this.props as any)[map[field]] = v;
     if (this.editing?.kind === 'new') { this.editing.restyle?.(); this.renderProps(); this.editing.ta.focus(); return; }
     let s = this.sel;
     if (this.editing?.kind === 'run' && this.editing.at) {
@@ -346,12 +361,17 @@ export class Editor {
   private async styleRun(page: number, key: number, run: TextRun, field: string, v: any) {
     const id = this.doc.id;
     try {
-      if (field === 'color' || field === 'bold') {
-        const st: any = field === 'color' ? { color: v } : { bold: v };
+      if (field === 'color' || field === 'bold' || field === 'italic') {
+        const st: any = field === 'color' ? { color: v } : field === 'bold' ? { bold: v } : { italic: v };
+        const label = field === 'color' ? '글자 색' : field === 'bold' ? '굵게' : '기울임';
         const res = await this.E.call<{ before: any[]; also?: number[] }>('setTextStyle', [id, key, run.objs, st]);
-        this.push({ label: field === 'color' ? '글자 색' : '굵게', keys: [key, ...(res.also || [])], undo: () => this.E.call('restoreTextStyle', [id, key, res.before]), redo: () => this.E.call('setTextStyle', [id, key, run.objs, st]) });
+        this.push({ label, keys: [key, ...(res.also || [])], undo: () => this.E.call('restoreTextStyle', [id, key, res.before]), redo: () => this.E.call('setTextStyle', [id, key, run.objs, st]) });
         for (const k of res.also || []) this.changed(k);
         this.changed(key);
+        await this.reselectRun(page, run.objs[0]);
+      } else if (field === 'underline') {
+        const ch = await this.E.call<ObjChange>('underlineObjs', [id, key, run.objs, v]);
+        this.objEntry(v ? '밑줄' : '밑줄 지우기', ch);
         await this.reselectRun(page, run.objs[0]);
       } else if (field === 'size') {
         const f = v / run.size; if (Math.abs(f - 1) < 0.001) return;
@@ -385,18 +405,119 @@ export class Editor {
     if (o) { this.sel = { kind: 'obj', page, key: this.V.pages[page].key, obj: o }; this.paintPage(page); this.renderProps(); this.app.updateStatus(); }
   }
   /** 여러 글자 줄의 색·굵기를 한 번에 */
-  private async styleMany(st: { color?: string; bold?: boolean }) {
+  private async styleMany(st: { color?: string; bold?: boolean; italic?: boolean }) {
     const s = this.sel; if (!s) return;
-    const id = this.doc.id, key = s.key, objs = this.selObjs(), keep = this.allSel();
+    // 같은 페이지의 글자 줄만 한꺼번에 (다른 페이지에 걸친 선택은 기준 쪽만)
+    const id = this.doc.id, key = s.key;
+    const keep = this.allSel().filter(q => q.kind === 'run' && q.page === s.page);
+    const objs = keep.flatMap(q => (q as Extract<Sel, { kind: 'run' }>).run.objs);
+    if (!objs.length) return;
+    const label = st.color ? '글자 색' : st.italic !== undefined ? '기울임' : '굵게';
     try {
       const res = await this.E.call<{ before: any[]; also?: number[] }>('setTextStyle', [id, key, objs, st]);
-      this.push({ label: st.color ? '글자 색' : '굵게', keys: [key, ...(res.also || [])], undo: () => this.E.call('restoreTextStyle', [id, key, res.before]), redo: () => this.E.call('setTextStyle', [id, key, objs, st]) });
+      this.push({ label, keys: [key, ...(res.also || [])], undo: () => this.E.call('restoreTextStyle', [id, key, res.before]), redo: () => this.E.call('setTextStyle', [id, key, objs, st]) });
       for (const k of res.also || []) this.changed(k);
       this.changed(key);
-      const runs = await this.getRuns(s.page);
-      const all = keep.map(k => k.kind === 'run' ? runs.find(r => r.objs.includes(k.run.objs[0])) : null).filter(Boolean).map(run => ({ kind: 'run', page: s.page, key, run }) as Sel);
-      this.sel = all[0] || null; this.more = all.slice(1); this.paintPage(s.page); this.renderProps();
+      await this.reselectRuns(s.page, keep.map(q => (q as Extract<Sel, { kind: 'run' }>).run.objs[0]));
     } catch (e: any) { toast('바꾸지 못했습니다: ' + e.message); }
+  }
+  /** 고른 글자 줄들을 첫 글자 손잡이로 다시 찾아 선택을 되살린다 */
+  private async reselectRuns(page: number, firstObjs: number[]) {
+    const runs = await this.getRuns(page);
+    const key = this.V.pages[page].key;
+    const all = firstObjs.map(h0 => runs.find(r => r.objs.includes(h0))).filter(Boolean).map(run => ({ kind: 'run', page, key, run } as Sel));
+    this.sel = all[0] || null; this.more = all.slice(1); this.paintPage(page); this.renderProps(); this.app.updateStatus();
+  }
+  /** 여러 글자 줄의 글꼴을 한꺼번에 바꾼다 */
+  private async fontMany(font: string) {
+    const s = this.sel; if (!s) return;
+    const id = this.doc.id;
+    const targets = this.allSel().filter(q => q.kind === 'run' && q.page === s.page) as Extract<Sel, { kind: 'run' }>[];
+    const firsts: number[] = [];
+    try {
+      const entries: { undo: () => any; redo: () => any }[] = []; const keys = new Set<number>();
+      for (const q of targets) {
+        const ch = await this.E.call<ObjChange>('editRun', [id, q.key, q.run.objs, q.run.text, { font }]);
+        keys.add(ch.key); for (const k of ch.also || []) keys.add(k);
+        firsts.push(ch.added[0]?.h ?? q.run.objs[0]);
+        entries.push({
+          undo: async () => { await this.E.call('detach', [id, ch.key, ch.gen, ch.added]); await this.E.call('attach', [id, ch.key, ch.gen, ch.removed]); },
+          redo: async () => { await this.E.call('detach', [id, ch.key, ch.gen, ch.removed]); await this.E.call('attach', [id, ch.key, ch.gen, ch.added]); },
+        });
+      }
+      if (!entries.length) return;
+      this.pushGroup('글꼴 바꾸기', [...keys], entries);
+      for (const k of keys) this.changed(k);
+      await this.reselectRuns(s.page, firsts);
+    } catch (e: any) { toast('바꾸지 못했습니다: ' + e.message); }
+  }
+  /** 여러 글자 줄의 크기를 한꺼번에 (각 줄을 제 기준점으로 확대·축소) */
+  private async sizeMany(v: number) {
+    const s = this.sel; if (!s) return;
+    const id = this.doc.id;
+    const targets = this.allSel().filter(q => q.kind === 'run' && q.page === s.page) as Extract<Sel, { kind: 'run' }>[];
+    try {
+      const entries: { undo: () => any; redo: () => any }[] = []; const keys = new Set<number>(); const firsts: number[] = [];
+      for (const q of targets) {
+        firsts.push(q.run.objs[0]);
+        const f = v / q.run.size; if (Math.abs(f - 1) < 0.001) continue;
+        const gen = await this.E.call<number>('pageGen', [id, q.key]), about = { ...q.run.origin }, objs = q.run.objs;
+        await this.E.call('transformObjs', [id, q.key, gen, objs, 0, 0, f, about]);
+        keys.add(q.key);
+        entries.push({
+          undo: () => this.E.call('transformObjs', [id, q.key, gen, objs, 0, 0, 1 / f, about]),
+          redo: () => this.E.call('transformObjs', [id, q.key, gen, objs, 0, 0, f, about]),
+        });
+      }
+      if (!entries.length) return;
+      this.pushGroup('글자 크기', [...keys], entries);
+      for (const k of keys) this.changed(k);
+      await this.reselectRuns(s.page, firsts);
+    } catch (e: any) { toast('바꾸지 못했습니다: ' + e.message); }
+  }
+  /** 여러 되돌리기 동작을 한 건으로 묶는다 */
+  private pushGroup(label: string, keys: number[], entries: { undo: () => any; redo: () => any }[]) {
+    this.push({
+      label, keys: [...new Set(keys)],
+      undo: async () => { for (let i = entries.length - 1; i >= 0; i--) await entries[i].undo(); return true; },
+      redo: async () => { for (const e of entries) await e.redo(); return true; },
+    });
+  }
+  /** 고른 글자 줄 모두에 밑줄을 넣거나 지운다 */
+  private async underlineSel(on: boolean) {
+    const s = this.sel; if (!s) return;
+    const id = this.doc.id;
+    const targets = this.allSel().filter(q => q.kind === 'run' && q.page === s.page) as Extract<Sel, { kind: 'run' }>[];
+    try {
+      const entries: { undo: () => any; redo: () => any }[] = []; const keys = new Set<number>(); const firsts: number[] = [];
+      for (const q of targets) {
+        firsts.push(q.run.objs[0]);
+        const ch = await this.E.call<ObjChange>('underlineObjs', [id, q.key, q.run.objs, on]);
+        if (!ch.added.length && !ch.removed.length) continue;
+        keys.add(ch.key);
+        entries.push({
+          undo: async () => { await this.E.call('detach', [id, ch.key, ch.gen, ch.added]); await this.E.call('attach', [id, ch.key, ch.gen, ch.removed]); },
+          redo: async () => { await this.E.call('detach', [id, ch.key, ch.gen, ch.removed]); await this.E.call('attach', [id, ch.key, ch.gen, ch.added]); },
+        });
+      }
+      if (!entries.length) return;
+      this.pushGroup(on ? '밑줄' : '밑줄 지우기', [...keys], entries);
+      for (const k of keys) this.changed(k);
+      await this.reselectRuns(s.page, firsts);
+    } catch (e: any) { toast('바꾸지 못했습니다: ' + e.message); }
+  }
+  /** 단축키(Ctrl+B/I/U)로 굵게·기울임·밑줄을 켜고 끈다 */
+  async toggleFormat(kind: 'bold' | 'italic' | 'underline') {
+    const runs = this.allSel().filter(q => q.kind === 'run') as Extract<Sel, { kind: 'run' }>[];
+    if (!runs.length) {
+      if (this.editing?.kind === 'new' && kind === 'bold') { this.setText('bold', !this.props.bold); }
+      return;
+    }
+    const want = !runs.every(q => q.run[kind]);
+    if (kind === 'underline') { await this.underlineSel(want); return; }
+    if (this.more.length) { await this.styleMany(kind === 'bold' ? { bold: want } : { italic: want }); return; }
+    await this.styleRun(this.sel!.page, this.sel!.key, runs[0].run, kind, want);
+    this.renderProps();
   }
   /** 도형·자유선 선 색·굵기·채우기 */
   private async setShape(st: { stroke?: string; width?: number; fill?: string }) {
@@ -613,7 +734,7 @@ export class Editor {
         if (hn) { const r0 = { ...s.obj.rect }; this.drag = { kind: 'resize', page, x0: x, y0: y, handle: hn, r0, r: r0 }; return true; }
       }
       const addMod = e.shiftKey || e.ctrlKey || e.metaKey; // Shift·Ctrl(⌘)로 여러 개 선택
-      const copyMod = (e.ctrlKey || e.metaKey || e.altKey) && !e.shiftKey; // Ctrl(⌘)·Alt 끌기 = 복사
+      const copyMod = e.ctrlKey || e.metaKey || e.altKey; // Ctrl(⌘)·Alt 끌기 = 복사 (Shift까지 누르면 축 고정 복사)
       const inSel = this.allSel().some(q => q.page === page && inRect(this.rectOf(q), x, y, 2));
       // 고른 것 위에서 누르면 늘 끌기 시작: 그냥 옮기기, Ctrl·Alt면 복사, Shift면 축 고정(move에서).
       // Shift·Ctrl로 누르기만(안 끌기) 하면 up에서 토글한다.
