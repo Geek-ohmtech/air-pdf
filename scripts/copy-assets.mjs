@@ -1,7 +1,9 @@
 // node_modules에서 앱이 실행 중에 읽는 파일(글꼴, wasm, OCR 자료)을 public/vendor로 복사한다
 import fs from 'node:fs';
 import path from 'node:path';
-const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+import { fileURLToPath } from 'node:url';
+// Windows에서 URL.pathname은 "/D:/..."가 되어 path.resolve가 "D:\D:\..."로 잘못 만든다. fileURLToPath로 바로잡는다.
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const nm = p => path.join(root, 'node_modules', p);
 const out = p => path.join(root, 'public', 'vendor', p);
 const copy = (from, to) => { fs.mkdirSync(path.dirname(to), { recursive: true }); if (!fs.existsSync(to) || fs.statSync(to).size !== fs.statSync(from).size) fs.copyFileSync(from, to); };
