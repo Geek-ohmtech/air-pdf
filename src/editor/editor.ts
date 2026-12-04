@@ -1342,19 +1342,32 @@ export class Editor {
     const W = c.width, H = c.height, d = g.getImageData(0, 0, W, H).data;
     const dark = new Uint8Array(W * H);
     for (let i = 0; i < W * H; i++) dark[i] = (d[i * 4] * 0.299 + d[i * 4 + 1] * 0.587 + d[i * 4 + 2] * 0.114) < 150 ? 1 : 0;
-    const px = Math.round((cx - ox) * k), py = Math.round((cy - oy) * k);
     // 가운데에서 네 방향으로 테두리 선(가로/세로로 길게 이어진 어두운 줄)을 찾는다
     const run = Math.round(6 * k); // 테두리로 인정할 최소 길이
     const hLine = (y: number, x: number) => { if (y < 0 || y >= H) return false; let n = 0; for (let xx = Math.max(0, x - run); xx < Math.min(W, x + run); xx++) if (dark[y * W + xx]) n++; return n >= run * 1.4; };
     const vLine = (x: number, y: number) => { if (x < 0 || x >= W) return false; let n = 0; for (let yy = Math.max(0, y - run); yy < Math.min(H, y + run); yy++) if (dark[yy * W + x]) n++; return n >= run * 1.4; };
     const limit = Math.round(half * 1.6 * k);
-    let top = -1, bot = -1, left = -1, right = -1;
-    for (let o = 2; o < limit; o++) { if (top < 0 && hLine(py - o, px)) top = py - o; if (bot < 0 && hLine(py + o, px)) bot = py + o; if (left < 0 && vLine(px - o, py)) left = px - o; if (right < 0 && vLine(px + o, py)) right = px + o; }
-    if (top < 0 || bot < 0 || left < 0 || right < 0) return null;
-    const bw = (right - left) / k, bh = (bot - top) / k;
-    const ar = bw / bh;
-    if (bw < 6 || bh < 6 || bw > half * 2 || bh > half * 2 || ar < 0.45 || ar > 2.2) return null; // 칸 같지 않으면 포기
-    return { x: ox + left / k, y: oy + top / k, w: bw, h: bh };
+    // 누른 점이 칸 복판이 아니어도 찾도록 가까운 몇 점을 씨앗으로 시도한다
+    const j = Math.round(4 * k);
+    const seeds: [number, number][] = [[0, 0], [-j, 0], [j, 0], [0, -j], [0, j], [-j, -j], [j, j], [-j, j], [j, -j]];
+    const find = (sx: number, sy: number): Rect | null => {
+      let top = -1, bot = -1, left = -1, right = -1;
+      for (let o = 2; o < limit; o++) { if (top < 0 && hLine(sy - o, sx)) top = sy - o; if (bot < 0 && hLine(sy + o, sx)) bot = sy + o; if (left < 0 && vLine(sx - o, sy)) left = sx - o; if (right < 0 && vLine(sx + o, sy)) right = sx + o; }
+      if (top < 0 || bot < 0 || left < 0 || right < 0) return null;
+      const bw = (right - left) / k, bh = (bot - top) / k, ar = bw / bh;
+      if (bw < 6 || bh < 6 || bw > half * 2 || bh > half * 2 || ar < 0.45 || ar > 2.2) return null; // 칸 같지 않으면 포기
+      return { x: ox + left / k, y: oy + top / k, w: bw, h: bh };
+    };
+    const px = Math.round((cx - ox) * k), py = Math.round((cy - oy) * k);
+    for (const [dx, dy] of seeds) { const r = find(px + dx, py + dy); if (r) return this.squareish(r); }
+    return null;
+  }
+  /** 거의 정사각형인 칸은 반듯한 정사각형으로 다듬어 체크가 이쁘게 들어가게 한다 */
+  private squareish(r: Rect): Rect {
+    const ar = r.w / r.h;
+    if (ar < 0.8 || ar > 1.25) return r;
+    const s = Math.min(r.w, r.h);
+    return { x: r.x + (r.w - s) / 2, y: r.y + (r.h - s) / 2, w: s, h: s };
   }
   private async placeNote(page: number, x: number, y: number) {
     const text = await this.noteDialog('메모 붙이기', '');
