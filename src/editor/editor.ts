@@ -821,7 +821,7 @@ export class Editor {
 
   /* ───────────── 원본 글자 수정 ───────────── */
   private fontFor(run: TextRun) { return SERIF.test(run.font) ? '"Noto Serif KR", "Batang", "AppleMyungjo", serif' : '"Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif'; }
-  private placeEditor(page: number, r: Rect, size: number, opts: { font: string; color: string; bold: boolean; text: string; minW?: number; caretEnd?: boolean }) {
+  private placeEditor(page: number, r: Rect, size: number, opts: { font: string; color: string; bold: boolean; text: string; minW?: number; caretEnd?: boolean; matchW?: number }) {
     const pe = this.V.pageEl(page); if (!pe) return null;
     const z = this.V.zoom, p = this.V.pages[page];
     const ta = h('textarea', { class: 'ed-text', spellcheck: 'false', 'aria-label': '글자 입력', wrap: 'off', cols: '1', rows: '1' }) as HTMLTextAreaElement;
@@ -831,6 +831,18 @@ export class Editor {
     const fit = () => { ta.style.height = 'auto'; ta.style.width = 'auto'; ta.style.height = ta.scrollHeight + 'px'; ta.style.width = Math.max(ta.scrollWidth + size * z, (opts.minW || 0) * z) + 'px'; };
     ta.addEventListener('input', fit);
     pe.edit.append(ta); fit();
+    // 보이는 대로 맞추기: 편집 칸의 HTML 글자 간격은 PDF 글자 간격과 달라, 특히 빈칸이 넓은 줄에서
+    // 글자들이 실제 찍힌 자리와 어긋나 보인다. 편집 칸을 가로로 눌러 실제 글줄 폭에 맞춘다.
+    if (opts.matchW && opts.text && !opts.text.includes('\n')) {
+      const measure = h('span', { style: { position: 'absolute', visibility: 'hidden', whiteSpace: 'pre', left: '-9999px', top: '0', fontFamily: opts.font, fontSize: size * z + 'px', fontWeight: opts.bold ? '700' : '400' } }) as HTMLSpanElement;
+      measure.textContent = opts.text;
+      pe.edit.append(measure);
+      const natural = measure.getBoundingClientRect().width; measure.remove();
+      if (natural > 1) {
+        const k = Math.max(0.55, Math.min(1.8, (opts.matchW * z) / natural));
+        if (Math.abs(k - 1) > 0.015) { ta.style.transformOrigin = '0 50%'; ta.style.transform = `scaleX(${k.toFixed(4)})`; }
+      }
+    }
     try { (document as any).fonts?.ready.then(() => { if (ta.isConnected) fit(); }); } catch { /* */ }
     const caret = () => { if (opts.caretEnd) { const n = ta.value.length; ta.setSelectionRange(n, n); } else ta.select(); };
     ta.focus(); caret();
@@ -852,7 +864,7 @@ export class Editor {
     this.commitPending();
     const key = this.V.pages[page].key;
     if (run.angle) toast('기울어진 글자도 수정할 수 있지만 입력 칸은 똑바로 보입니다.', 2200);
-    const ta = this.placeEditor(page, { x: run.rect.x - 2, y: run.rect.y - run.size * 0.12, w: run.rect.w, h: run.rect.h }, run.size, { font: this.fontFor(run), color: run.color, bold: run.bold, text: run.text, minW: run.rect.w + 4, caretEnd: true });
+    const ta = this.placeEditor(page, { x: run.rect.x - 2, y: run.rect.y - run.size * 0.12, w: run.rect.w, h: run.rect.h }, run.size, { font: this.fontFor(run), color: run.color, bold: run.bold, text: run.text, minW: run.rect.w + 4, caretEnd: true, matchW: run.rect.w });
     if (!ta) return;
     ta.classList.add('cover');
     if (run.invisible) { ta.classList.add('ocr'); ta.title = '스캔 글자(OCR)를 고칩니다: 그림 속 글자를 종이색으로 덮고 새 글자를 씁니다'; }

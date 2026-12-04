@@ -1,6 +1,10 @@
 // 엔진 단위 시험 (node --experimental-strip-types)
 import fs from 'node:fs';
+import os from 'node:os';
 import { init } from '@embedpdf/pdfium';
+
+// 디버그 출력용 폴더 (어느 환경에서나 존재하도록 임시 폴더를 만든다)
+const OUT = fs.mkdtempSync(os.tmpdir() + '/airpdf-test-');
 import { PdfEngine, ANNOT } from '../src/engine/core.ts';
 import { FontKit } from '../src/engine/fonts.ts';
 
@@ -188,7 +192,7 @@ await t('페이지 다루기', async () => {
 await t('저장 / 다시 열기 / 암호', () => {
   E.setPassword(id, '1234', 'owner');
   const bytes = E.save(id);
-  fs.writeFileSync('/tmp/claude-0/-home-user/20e33b69-2b80-548c-a7b1-d3df5dbebf23/scratchpad/engine-out.pdf', bytes);
+  fs.writeFileSync(OUT + '/engine-out.pdf', bytes);
   ok(E.open(bytes).error === 'password', '암호 없으면 거부');
   ok(E.open(bytes, '0000').error === 'password', '틀린 암호 거부');
   const r = E.open(bytes, '1234');
@@ -221,7 +225,7 @@ await t('글꼴 미내장 한글 PDF (대체 글꼴)', () => {
   ok(!!r.docId, '열림');
   ok(E.textData(r.docId!, 0).text.startsWith('가나다'), '글자 추출 ' + E.textData(r.docId!, 0).text);
   const img = E.render(r.docId!, 0, 1); let dark = 0; for (let i = 0; i < img.data.length; i += 4) if (img.data[i] < 128) dark++;
-  fs.writeFileSync("/tmp/claude-0/-home-user/20e33b69-2b80-548c-a7b1-d3df5dbebf23/scratchpad/fb.raw", img.data); ok(dark > 150, `대체 글꼴로 그려짐 (${dark}px)`);
+  fs.writeFileSync(OUT + '/fb.raw', img.data); ok(dark > 150, `대체 글꼴로 그려짐 (${dark}px)`);
 });
 
 await t('양식(Form XObject) 안 글자 편집', async () => {
@@ -306,7 +310,7 @@ await t('입력란 채우기', async () => {
   ok(fs2[0].value === '홍길동 Kim' && fs2[1].checked && fs2[2].value === 'Busan' && fs2[3].value.startsWith('첫째'), '저장 후 값 유지');
   const px2 = fieldPx(id2, fs2[0].rect), px3 = fieldPx(id2, fs2[3].rect);
   ok(px2 > 250 && px3 > 600, `저장본에서도 한글 모양 (${px2}px, 여러 줄 ${px3}px)`);
-  fs.writeFileSync('/tmp/claude-0/-home-user/20e33b69-2b80-548c-a7b1-d3df5dbebf23/scratchpad/form-filled.pdf', out);
+  fs.writeFileSync(OUT + '/form-filled.pdf', out);
 });
 
 await t('이미지 → PDF, 용량 줄이기', async () => {
