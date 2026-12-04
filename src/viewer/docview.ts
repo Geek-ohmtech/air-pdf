@@ -181,7 +181,7 @@ export class DocView {
       const s = this.slots[i]; if (s.top > bottom + buf) break;
       if (s.top + s.h >= top - buf) want.add(i);
     }
-    for (const [i, pe] of this.live) if (!want.has(i)) { pe.root.remove(); this.live.delete(i); }
+    for (const [i, pe] of this.live) if (!want.has(i)) { this.keepBase(pe); pe.root.remove(); this.live.delete(i); }
     for (const i of want) if (!this.live.has(i)) this.createPage(i);
     // 현재 페이지 = 화면 중앙을 지나는 페이지
     const mid = top + this.el.clientHeight * 0.4;
@@ -299,12 +299,78 @@ export class DocView {
     if (c.width !== b.width || c.height !== b.height) { c.width = b.width; c.height = b.height; }
     c.getContext('2d')!.drawImage(b, 0, 0);
   }
-  /** 편집 뒤 다시 그리기 */
-  invalidate(key: number) {
-    this.version.set(key, this.ver(key) + 1);
+  /**
+   * 편집 뒤 다시 그리기.
+   * region(화면 좌표, 페이지 안)이 주어지고 그 페이지가 세밀 타일 없이 한 장으로 그려져 있으면,
+   * 페이지 전체를 다시 래스터하지 않고 바뀐 영역만 다시 그려 넣는다 (객체 추가·이동이 즉각 보이게).
+   */
+  invalidate(key: number, region?: Rect) {
+    const ver = this.ver(key) + 1;
+    this.version.set(key, ver);
     this.text.delete(key); this.linkC.delete(key);
-    for (const pe of this.live.values()) if (pe.key === key) { pe.version = this.ver(key); pe.baseKey = ''; pe.detailKey = ''; pe.sel.innerHTML = ''; for (const f of this.onPageEl) f(pe); }
-    this.schedule();
+    let needFull = false;
+    for (const pe of this.live.values()) {
+      if (pe.key !== key) continue;
+      pe.version = ver; pe.sel.innerHTML = '';
+      for (const f of this.onPageEl) f(pe);
+      const curScale = pe.baseKey ? parseFloat(pe.baseKey.split(':')[2]) : 0;
+      // 바탕(저해상도 전체)이 이미 있으면, 전체를 다시 래스터하지 않고 바뀐 영역만 덧그린다 (객체 추가·이동이 빠르게 보이게)
+      if (region && curScale > 0 && pe.base.width > 1) {
+        const p = this.patchRegion(pe, key, ver, curScale, region);
+        this.patching.set(key, p); void p.finally(() => { if (this.patching.get(key) === p) this.patching.delete(key); });
+      } else { pe.baseKey = ''; pe.detailKey = ''; needFull = true; }
+    }
+    if (needFull || !region) this.schedule();
+  }
+  private patching = new Map<number, Promise<void>>();
+  /** 방금 고친 영역이 화면에 다 그려질 때까지 기다린다 (끌기 미리보기를 깜빡임 없이 걷어내려고) */
+  whenPainted(key: number): Promise<void> { return this.patching.get(key) || Promise.resolve(); }
+  /** 바뀐 영역만 다시 래스터해 바탕·세밀 타일에 덧그린다 (전체 재렌더 대신) */
+  private async patchRegion(pe: PageEl, key: number, ver: number, scale: number, region: Rect) {
+    const idx = this.pages.findIndex(p => p.key === key); if (idx < 0) return;
+    const pad = 2;
+    const alive = () => this.ver(key) === ver && this.live.get(pe.index) === pe;
+    const renderInto = async (canvas: HTMLCanvasElement, s: number, ox: number, oy: number) => {
+      const rx = Math.max(0, (region.x - pad) * s), ry = Math.max(0, (region.y - pad) * s);
+      const rw = (region.w + pad * 2) * s, rh = (region.h + pad * 2) * s;
+      const r: any = await this.engine.call('render', [this.docId, idx, s, { x: rx, y: ry, w: rw, h: rh }]);
+      if (!alive()) { r.bitmap?.close?.(); return false; }
+      const bmp: ImageBitmap = r.bitmap || await createImageBitmap(new ImageData(r.data, r.width, r.height));
+      canvas.getContext('2d')!.drawImage(bmp, r.x - ox, r.y - oy); bmp.close();
+      return true;
+    };
+    try {
+      // 1) 바탕(저해상도 전체)
+      if (!(await renderInto(pe.base, scale, 0, 0))) return;
+      const ck = `${key}:${ver}:${scale.toFixed(3)}`; pe.baseKey = ck;
+      // 2) 세밀 타일(고해상도 일부)이 떠 있으면, 겹치는 부분만 덧그린다
+      const dp = pe.detailKey.split(':');
+      if (dp.length === 7) {
+        const need = parseFloat(dp[2]), dOx = +dp[3], dOy = +dp[4], dW = +dp[5], dH = +dp[6];
+        const ex0 = Math.max(0, (region.x - pad) * need), ey0 = Math.max(0, (region.y - pad) * need);
+        const ex1 = ex0 + (region.w + pad * 2) * need, ey1 = ey0 + (region.h + pad * 2) * need;
+        const ix0 = Math.max(ex0, dOx), iy0 = Math.max(ey0, dOy), ix1 = Math.min(ex1, dOx + dW), iy1 = Math.min(ey1, dOy + dH);
+        if (ix1 > ix0 + 0.5 && iy1 > iy0 + 0.5) {
+          const r: any = await this.engine.call('render', [this.docId, idx, need, { x: ix0, y: iy0, w: ix1 - ix0, h: iy1 - iy0 }]);
+          if (!alive()) { r.bitmap?.close?.(); }
+          else { const bmp: ImageBitmap = r.bitmap || await createImageBitmap(new ImageData(r.data, r.width, r.height)); pe.detail.getContext('2d')!.drawImage(bmp, r.x - dOx, r.y - dOy); bmp.close(); }
+        }
+        if (alive()) pe.detailKey = `${key}:${ver}:${dp[2]}:${dp[3]}:${dp[4]}:${dp[5]}:${dp[6]}`;
+      }
+      // 캐시(스크롤로 나갔다 올 때 쓰는 그림)는 여기서 매번 통째로 복사하지 않는다 — 큰 배율에선 수십 MB라 느리다.
+      // 페이지가 화면 밖으로 나갈 때 keepBase()가 한 번만 담아 둔다.
+    } catch { pe.baseKey = ''; pe.detailKey = ''; this.schedule(); }
+  }
+  /** 덧그려서 캐시에 없는 바탕 그림을, 페이지가 화면에서 빠질 때 한 번 담아 둔다 */
+  private keepBase(pe: PageEl) {
+    const ck = pe.baseKey;
+    if (!ck || this.bmpCache.has(ck) || pe.base.width < 2) return;
+    const key = pe.key, ver = pe.version;
+    void createImageBitmap(pe.base).then(b => {
+      if (this.ver(key) !== ver || this.bmpCache.has(ck)) { b.close(); return; }
+      this.bmpCache.set(ck, b);
+      while (this.bmpCache.size > 14) { const [k, old] = this.bmpCache.entries().next().value!; old.close(); this.bmpCache.delete(k); }
+    }).catch(() => {});
   }
   setNight(on: boolean) { this.night = on; for (const pe of this.live.values()) pe.root.classList.toggle('night', on); }
   setSpread(on: boolean) { this.spread = on; this.clear(); if (this.fit) this.applyFit(true); else this.layout(); }

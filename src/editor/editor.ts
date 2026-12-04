@@ -114,6 +114,7 @@ export class Editor {
   }
   private prevZoom: ((z: number) => void) | null = null;
   deactivate() {
+    this.dropGhost(); this.drag = null;
     this.commitPending();
     if (this.prevZoom) { this.V.onZoom = this.prevZoom; this.prevZoom = null; }
     this.closeTableEditor();
@@ -640,14 +641,15 @@ export class Editor {
       const x = Math.max(0, r1.x), R = Math.min(pg.w, r1.x + r1.w);
       r1 = { ...r1, x, w: Math.max(40, R - x) };
     }
+    const region = this.unionRect([r0, r1]);
     try {
       if (o.type === 'shape') {
         const ch = await this.E.call<ObjChange>('reshape', [id, key, objs, { x: r1.x + 1, y: r1.y + 1, w: r1.w - 2, h: r1.h - 2 }]);
-        this.objEntry('도형 크기', ch); await this.reselectObj(s.page, ch.added[0]?.h);
+        this.objEntry('도형 크기', ch, region); await this.reselectObj(s.page, ch.added[0]?.h);
       } else if (o.type === 'textbox') {
         const spec = { ...o.meta, x: r1.x, y: r1.y, w: r1.w, minH: handle.includes('s') ? r1.h : o.meta.minH };
         const ch = await this.E.call<ObjChange>('replaceTextBox', [id, key, objs, spec]);
-        this.objEntry('글상자 크기', ch); await this.reselectObj(s.page, ch.added[0]?.h);
+        this.objEntry('글상자 크기', ch, region); await this.reselectObj(s.page, ch.added[0]?.h);
       } else {
         const gen = await this.E.call<number>('pageGen', [id, key]);
         const sc: [number, number] = [r1.w / r0.w, r1.h / r0.h];
@@ -656,7 +658,7 @@ export class Editor {
         const tr: any = await this.E.call('transformObjs', fwd);
         for (const k of tr?.also || []) this.changed(k);
         this.push({ label: '크기 바꾸기', keys: [key], undo: () => this.E.call('transformObjs', back), redo: () => this.E.call('transformObjs', fwd) });
-        this.changed(key); await this.reselectObj(s.page, objs[0]);
+        this.changed(key, region); await this.reselectObj(s.page, objs[0]);
       }
     } catch (e: any) { toast('크기를 바꾸지 못했습니다: ' + e.message); }
   }
@@ -681,9 +683,9 @@ export class Editor {
     return r;
   }
   private now<T>(m: Map<number, T[] | Promise<T[]>>, page: number): T[] | null { const v = m.get(this.V.pages[page]?.key); return v && !(v instanceof Promise) ? v : null; }
-  private changed(key: number) {
+  private changed(key: number, region?: Rect) {
     this.runs.delete(key); this.objs.delete(key); this.annots.delete(key);
-    this.app.refreshPage(key); this.app.markDirty(); this.app.staleSearch();
+    this.app.refreshPage(key, region); this.app.markDirty(); this.app.staleSearch();
     const i = this.V.pages.findIndex(p => p.key === key);
     const pe = this.V.pageEl(i); if (pe) this.paint(pe);
     // 다음 수정·선택이 바로 되도록 글자 줄·객체 정보를 미리 다시 만들어 둔다 (첫 클릭 지연 없애기)
@@ -801,7 +803,7 @@ export class Editor {
     const id = this.doc.id, key = s.key, objs = s.obj.objs || [s.obj.h];
     try {
       const ch = await this.E.call<ObjChange>('setCorners', [id, key, objs, rect, radii]);
-      this.objEntry('모서리 둥글기', ch);
+      this.objEntry('모서리 둥글기', ch, { x: rect.x - 2, y: rect.y - 2, w: rect.w + 4, h: rect.h + 4 });
       await this.reselectObj(s.page, ch.added[0]?.h);
     } catch (e: any) { toast('둥글기를 주지 못했습니다: ' + e.message); }
   }
@@ -822,6 +824,35 @@ export class Editor {
     return { x: L, y: T, w: R - L, h: B - T };
   }
   private sameRect(a: Rect, b: Rect) { return Math.abs(a.x - b.x) < 0.5 && Math.abs(a.y - b.y) < 0.5 && Math.abs(a.w - b.w) < 0.5; }
+
+  /* ── 끌어 옮길 때 실제 모습이 마우스를 따라오게: 이미 그려진 화면에서 고른 부분을 오려 띄운다 ── */
+  private ghost: { el: HTMLCanvasElement; k: number } | null = null;
+  private makeGhost(page: number) {
+    this.dropGhost();
+    const pe = this.V.pageEl(page), p = this.V.pages[page]; if (!pe || !p || pe.base.width < 2) return;
+    const u = this.selUnion(page); if (!isFinite(u.x) || u.w <= 0 || u.h <= 0) return;
+    const pad = 3, r = { x: u.x - pad, y: u.y - pad, w: u.w + pad * 2, h: u.h + pad * 2 };
+    const k = pe.root.clientWidth / p.w; // 화면 px / 포인트
+    const res = k * Math.min(window.devicePixelRatio || 1, 3);
+    const W = Math.ceil(r.w * res), H = Math.ceil(r.h * res);
+    if (W < 1 || H < 1 || W * H > 4096 * 4096) return;
+    const c = document.createElement('canvas'); c.width = W; c.height = H;
+    const g = c.getContext('2d')!;
+    // 바탕(전체·저해상도)에서 오리고, 세밀 타일이 떠 있으면 그 위에 선명한 부분을 겹친다
+    const bs = pe.base.width / p.w;
+    g.drawImage(pe.base, r.x * bs, r.y * bs, r.w * bs, r.h * bs, 0, 0, W, H);
+    const dp = pe.detailKey ? pe.detailKey.split(':') : [];
+    if (dp.length === 7 && !pe.detail.hidden) {
+      const need = +dp[2], ox = +dp[3], oy = +dp[4];
+      g.drawImage(pe.detail, ox / need * res - r.x * res, oy / need * res - r.y * res, pe.detail.width / need * res, pe.detail.height / need * res);
+    }
+    Object.assign(c.style, { left: r.x * k + 'px', top: r.y * k + 'px', width: r.w * k + 'px', height: r.h * k + 'px', opacity: '0.8', mixBlendMode: 'multiply', pointerEvents: 'none', willChange: 'transform' });
+    c.className = 'drag-ghost';
+    pe.detail.after(c);
+    this.ghost = { el: c, k };
+  }
+  private moveGhost(dx: number, dy: number) { if (this.ghost) this.ghost.el.style.transform = `translate(${dx * this.ghost.k}px, ${dy * this.ghost.k}px)`; }
+  private dropGhost() { this.ghost?.el.remove(); this.ghost = null; }
   private selRect(): Rect | null {
     const s = this.sel; if (!s) return null;
     return s.kind === 'run' ? s.run.rect : s.kind === 'obj' ? s.obj.rect : s.annot.rect;
@@ -835,6 +866,14 @@ export class Editor {
   }
   private allSel(): Sel[] { return this.sel ? [this.sel, ...this.more] : []; }
   private rectOf(x: Sel): Rect { return x.kind === 'run' ? x.run.rect : x.kind === 'obj' ? x.obj.rect : x.annot.rect; }
+  /** 여러 영역을 하나로 합친다 (부분 다시그리기 범위) */
+  private unionRect(rs: (Rect | null | undefined)[]): Rect | undefined {
+    const v = rs.filter((r): r is Rect => !!r && r.w >= 0 && r.h >= 0);
+    if (!v.length) return undefined;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const r of v) { x0 = Math.min(x0, r.x); y0 = Math.min(y0, r.y); x1 = Math.max(x1, r.x + r.w); y1 = Math.max(y1, r.y + r.h); }
+    return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+  }
   private sameSel(a: Sel, b: Sel) {
     if (a.kind !== b.kind || a.page !== b.page) return false;
     if (a.kind === 'run') return (b as any).run.objs[0] === a.run.objs[0];
@@ -1011,8 +1050,8 @@ export class Editor {
         if (sy.best !== null) d.dy += sy.best;
         d.snap = { xs: sx.line !== null ? [sx.line] : [], ys: sy.line !== null ? [sy.line] : [] };
       }
-      if (!d.moved && Math.hypot(d.dx, d.dy) * this.V.zoom > 3) d.moved = true;
-      if (d.moved) this.paintPage(d.page);
+      if (!d.moved && Math.hypot(d.dx, d.dy) * this.V.zoom > 3) { d.moved = true; this.makeGhost(d.page); }
+      if (d.moved) { this.moveGhost(d.dx, d.dy); this.paintPage(d.page); }
     } else if (d.kind === 'resize') {
       const r0: Rect = d.r0, hn: string = d.handle, dx = x - d.x0, dy = y - d.y0;
       let nx = r0.x, ny = r0.y, nw = r0.w, nh = r0.h;
@@ -1098,6 +1137,12 @@ export class Editor {
       }
     } catch (err: any) { toast('하지 못했습니다: ' + err.message); }
     this.paintPage(d.page);
+    // 끌기 미리보기는 바뀐 자리가 실제로 다시 그려진 뒤에 걷어낸다 (원래 자리로 튀었다 오는 깜빡임 방지)
+    if (this.ghost) {
+      const g = this.ghost;
+      if (key !== undefined) await Promise.race([this.V.whenPainted(key), new Promise(r => setTimeout(r, 500))]);
+      if (this.ghost === g) this.dropGhost();
+    }
   }
   private async marqueeDone(d: any) {
     const r = { x: Math.min(d.x0, d.x), y: Math.min(d.y0, d.y), w: Math.abs(d.x - d.x0), h: Math.abs(d.y - d.y0) };
@@ -1163,14 +1208,14 @@ export class Editor {
       redo: async () => { await this.E.call('detach', [id, ch.key, ch.gen, ch.removed]); await this.E.call('attach', [id, ch.key, ch.gen, ch.added]); },
     };
   }
-  private objEntry(label: string, ch: ObjChange) {
+  private objEntry(label: string, ch: ObjChange, region?: Rect) {
     const id = this.doc.id;
     this.push({
       label, keys: [ch.key],
       undo: async () => { const a = await this.E.call('detach', [id, ch.key, ch.gen, ch.added]); const b = await this.E.call('attach', [id, ch.key, ch.gen, ch.removed]); return a !== false && b !== false; },
       redo: async () => { const a = await this.E.call('detach', [id, ch.key, ch.gen, ch.removed]); const b = await this.E.call('attach', [id, ch.key, ch.gen, ch.added]); return a !== false && b !== false; },
     });
-    this.changed(ch.key);
+    this.changed(ch.key, region);
     for (const k of ch.also || []) this.changed(k);
     if (ch.also?.length) toast(`같은 양식을 함께 쓰는 다른 페이지 ${ch.also.length}곳도 정리했습니다 (그쪽 내용은 그대로입니다).`, 3600);
   }
@@ -1394,6 +1439,10 @@ export class Editor {
     const gen = await this.E.call<number>('pageGen', [id, key]);
     const tr: any = await this.E.call('transformObjs', [id, key, gen, objs, dx, dy]);
     for (const k of tr?.also || []) this.changed(k);
+    // 다시 그릴 범위: 옮기기 전 자리 + 옮긴 뒤 자리 (둘 다 덮어야 잔상이 안 남는다)
+    const spans: Rect[] = [];
+    for (const x of this.allSel()) { const r = this.rectOf(x); spans.push({ ...r }, { x: r.x + dx, y: r.y + dy, w: r.w, h: r.h }); }
+    const region = this.unionRect(spans);
     const shift = (r: Rect) => { r.x += dx; r.y += dy; };
     for (const x of this.allSel()) shift(this.rectOf(x));
     if (merge && this.undoS.length && (this.undoS[this.undoS.length - 1] as any).nudgeKey === objs.join()) {
@@ -1411,9 +1460,9 @@ export class Editor {
       // 방향키로 빠르게 옮길 때: 선택 상자는 바로 따라오게 하고(가벼움), 페이지 다시 그리기는 잠깐 멈춘 뒤 한 번만 한다
       this.paintPage(s.page);
       clearTimeout(this.nudgeRaster);
-      this.nudgeRaster = window.setTimeout(() => { this.changed(key); this.sel = keep; this.more = keepMore; this.paintPage(s.page); }, 120);
+      this.nudgeRaster = window.setTimeout(() => { this.changed(key, region); this.sel = keep; this.more = keepMore; this.paintPage(s.page); }, 120);
     } else {
-      this.changed(key);
+      this.changed(key, region);
       this.sel = keep; this.more = keepMore; this.paintPage(s.page);
     }
   }
@@ -1427,7 +1476,9 @@ export class Editor {
     if (!ch || !ch.added?.length) { toast('이 대상은 복사할 수 없습니다.'); this.paintPage(s.page); return; }
     const handles = ch.added.map(a => a.h);
     if (dx || dy) await this.E.call('transformObjs', [id, key, ch.gen, handles, dx, dy]);
-    this.objEntry('복사', ch);
+    // 다시 그릴 범위: 복사본이 놓일 자리 (원본 자리 + 옮긴 거리)
+    const region = this.unionRect(this.allSel().map(x => { const r = this.rectOf(x); return { x: r.x + dx, y: r.y + dy, w: r.w, h: r.h }; }));
+    this.objEntry('복사', ch, region);
     // 새로 만든 복사본을 고른 상태로
     const fresh = await this.getObjs(s.page);
     const sels = handles.map(hd => fresh.find(o => o.h === hd || o.objs?.includes(hd))).filter((o): o is PageObjInfo => !!o)
@@ -1525,15 +1576,17 @@ export class Editor {
   async deleteSel() {
     const s = this.sel; if (!s) return;
     const objs = this.selObjs(), many = this.more.length;
+    // 다시 그릴 범위: 지우기 전에 고른 것들의 자리 (지우고 나면 자리를 알 수 없다)
+    const region = this.unionRect(this.allSel().map(x => this.rectOf(x)));
     this.sel = null; this.more = [];
     if (s.kind === 'annot') {
       await this.E.call('setAnnotRemoved', [this.doc.id, s.key, s.annot.id, true]);
       const id = this.doc.id;
       this.push({ label: '주석 삭제', keys: [s.key], undo: () => this.E.call('setAnnotRemoved', [id, s.key, s.annot.id, false]), redo: () => this.E.call('setAnnotRemoved', [id, s.key, s.annot.id, true]) });
-      this.changed(s.key); this.refreshAnnotList();
+      this.changed(s.key, region); this.refreshAnnotList();
     } else {
       const ch = await this.E.call<ObjChange>('removeObjs', [this.doc.id, s.key, objs]);
-      this.objEntry(many ? `${many + 1}개 삭제` : s.kind === 'run' ? '글자 삭제' : '객체 삭제', ch);
+      this.objEntry(many ? `${many + 1}개 삭제` : s.kind === 'run' ? '글자 삭제' : '객체 삭제', ch, region);
     }
     this.renderProps(); this.app.updateStatus();
   }
@@ -1546,7 +1599,12 @@ export class Editor {
         ? { kind: 'line', x: d.x0, y: d.y0, w: d.x - d.x0, h: d.y - d.y0, stroke: P.stroke, width: P.width }
         : { kind: t, ...r, stroke: P.stroke, width: P.width, fill: P.fill === 'same' ? P.stroke : P.fill || undefined };
       const ch = await this.E.call<ObjChange>('addShape', [id, key, spec]);
-      this.objEntry(t === 'line' ? '선' : t === 'rect' ? '사각형' : '원', ch);
+      // 다시 그릴 범위: 새 도형 자리 (선 굵기만큼 여유를 둔다)
+      const pad = (P.width || 1) + 1;
+      const bx = t === 'line' ? Math.min(d.x0, d.x) : r.x, by = t === 'line' ? Math.min(d.y0, d.y) : r.y;
+      const bw = t === 'line' ? Math.abs(d.x - d.x0) : r.w, bh = t === 'line' ? Math.abs(d.y - d.y0) : r.h;
+      const region: Rect = { x: bx - pad, y: by - pad, w: bw + pad * 2, h: bh + pad * 2 };
+      this.objEntry(t === 'line' ? '선' : t === 'rect' ? '사각형' : '원', ch, region);
       await this.afterCreate(page, ch.added[0]?.h); // 방금 그린 도형을 선택해 둔다 → 색·굵기·크기를 바로 수정할 수 있다
     } else if (t === 'redact') {
       const textOnly = P.redactWhat === 'text';

@@ -1,5 +1,5 @@
 import type { EngineClient } from './engine/client.ts';
-import type { DocInfo, LinkInfo, OutlineItem, SearchHit } from './engine/types.ts';
+import type { DocInfo, LinkInfo, OutlineItem, Rect, SearchHit } from './engine/types.ts';
 import { FormLayer } from './viewer/forms.ts';
 import { Shortcuts } from './shortcuts.ts';
 import type { Batch, BatchMode, OpenedFile, Platform, RecentItem, SavedTarget, UpdateInfo } from './platform/types.ts';
@@ -775,7 +775,7 @@ export class App {
     this.clearSearch();
     this.updateStatus();
   }
-  refreshPage(key: number) { this.view.invalidate(key); this.sidebar.refreshThumb(key); }
+  refreshPage(key: number, region?: Rect) { this.view.invalidate(key, region); this.sidebar.refreshThumb(key); }
 
   /** 편집 기능(페이지 다루기·되돌리기)을 보기 모드에서도 쓰기 위해 편집기를 불러 둔다 */
   async pageEditor(): Promise<Editor> {
