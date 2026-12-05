@@ -16,3 +16,7 @@ const out = {
 };
 fs.writeFileSync('release/latest.json', JSON.stringify(out, null, 2) + '\n');
 console.log('release/latest.json →', v);
+// README의 받기 링크도 새 설치 파일로 맞춘다
+const rd = fs.readFileSync('README.md', 'utf8');
+const rd2 = rd.replace(/release\/AirPDF_[\d.]+_x64-setup\.exe/g, `release/${exe}`);
+if (rd2 !== rd) { fs.writeFileSync('README.md', rd2); console.log('README.md 받기 링크 →', exe); }
