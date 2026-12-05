@@ -1,15 +1,15 @@
 {
-  "version": "0.9.12",
-  "notes": "밑줄을 글자에 붙여 함께 이동·수정·삭제·되돌리기, 글자+도형 묶기, 사각형 모서리 곡률 손잡이(Shift로 네 모서리 동시)",
-  "pub_date": "2026-12-04T15:47:04Z",
+  "version": "0.9.13",
+  "notes": "객체 추가·이동 속도 개선: 바뀐 영역만 다시 그리기, 끌 때 실제 모습이 마우스를 따라오는 미리보기",
+  "pub_date": "2026-12-05T05:26:33Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZ1IvQktHdktZWlpKd05teTNrT2dyVDhnYmhLUXpmR0Z0bHJZRWNxK2twZW9uNFFrMGJZL3M1N1I3bmJhb0lnYWk1dU5CQ2piMHZhc3l5QUFNODZnelJJTWJMdGJveXdNPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2Mzk5MTk1CWZpbGU6QWlyUERGXzAuOS4xMl94NjQtc2V0dXAuZXhlCXZlcnNpb246MC45LjEyCjU0ZHVIOVV5OTc0Y3dWQzhVdmpPS3hpN1VBZ3g5MlM1b2U1dnB3ZVBFQ3NaVDM4eDFJWThBaGNUbDUvN2UzS3IvUHExNzIyNlJpZndveE9UVWdrZkRRPT0K",
-      "url": "https://raw.githubusercontent.com/Geek-ohmtech/air-pdf/main/release/AirPDF_0.9.12_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZ1IvQktHdktZWlRacWtEQjI0eFpMSWtpbG1JVUhLVTY0RlplWmRvRGlqaVc4YkxnZ0NST3kxN2NTT0Z4RURhNytGb1o0dFcwZzJlZWt2ZXhneVVxQVNwMDJ2TkhucFFNPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NDAxNDkyCWZpbGU6QWlyUERGXzAuOS4xM194NjQtc2V0dXAuZXhlCXZlcnNpb246MC45LjEzCjg1Sk94OHlPeXRQNjFsYWhLOXJFNmJGK1BWR1JHUjhDNXRURlgrZy9nTHFtS2xmYXdLL0RVZTltOWNIS0UwWFkzVER3U3VSTnZGVEdybXhIdW56c0RnPT0K",
+      "url": "https://raw.githubusercontent.com/Geek-ohmtech/air-pdf/main/release/AirPDF_0.9.13_x64-setup.exe"
     },
     "windows-x86_64-nsis": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZ1IvQktHdktZWlpKd05teTNrT2dyVDhnYmhLUXpmR0Z0bHJZRWNxK2twZW9uNFFrMGJZL3M1N1I3bmJhb0lnYWk1dU5CQ2piMHZhc3l5QUFNODZnelJJTWJMdGJveXdNPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2Mzk5MTk1CWZpbGU6QWlyUERGXzAuOS4xMl94NjQtc2V0dXAuZXhlCXZlcnNpb246MC45LjEyCjU0ZHVIOVV5OTc0Y3dWQzhVdmpPS3hpN1VBZ3g5MlM1b2U1dnB3ZVBFQ3NaVDM4eDFJWThBaGNUbDUvN2UzS3IvUHExNzIyNlJpZndveE9UVWdrZkRRPT0K",
-      "url": "https://raw.githubusercontent.com/Geek-ohmtech/air-pdf/main/release/AirPDF_0.9.12_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZ1IvQktHdktZWlRacWtEQjI0eFpMSWtpbG1JVUhLVTY0RlplWmRvRGlqaVc4YkxnZ0NST3kxN2NTT0Z4RURhNytGb1o0dFcwZzJlZWt2ZXhneVVxQVNwMDJ2TkhucFFNPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NDAxNDkyCWZpbGU6QWlyUERGXzAuOS4xM194NjQtc2V0dXAuZXhlCXZlcnNpb246MC45LjEzCjg1Sk94OHlPeXRQNjFsYWhLOXJFNmJGK1BWR1JHUjhDNXRURlgrZy9nTHFtS2xmYXdLL0RVZTltOWNIS0UwWFkzVER3U3VSTnZGVEdybXhIdW56c0RnPT0K",
+      "url": "https://raw.githubusercontent.com/Geek-ohmtech/air-pdf/main/release/AirPDF_0.9.13_x64-setup.exe"
     }
   }
 }
