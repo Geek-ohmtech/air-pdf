@@ -1,15 +1,15 @@
 {
-  "version": "0.9.13",
-  "notes": "객체 추가·이동 속도 개선: 바뀐 영역만 다시 그리기, 끌 때 실제 모습이 마우스를 따라오는 미리보기",
-  "pub_date": "2026-12-05T05:26:33Z",
+  "version": "0.9.14",
+  "notes": "## 0.9.14 (2026-12-07)\n- 업데이트 알림에 ‘바뀐 점’ 단추 — 업데이트하기 전에 무엇이 바뀌는지 미리 볼 수 있습니다\n- 업데이트한 뒤 처음 켜면 바뀐 점을 알려 줍니다 (Air PDF 정보 창에서 언제든 다시 보기)\n- 항상 최신 설치 파일을 받는 고정 다운로드 링크\n\n## 0.9.13 (2026-12-04)\n- 객체 추가·이동이 빨라졌습니다 — 페이지 전체 대신 바뀐 부분만 다시 그립니다 (크게 확대했을 때 최대 15배)\n- 마우스로 끌 때 객체의 실제 모습이 마우스를 따라옵니다\n\n## 0.9.12 (2026-12-04)\n- 밑줄이 글자에 붙어 함께 이동·수정·삭제됩니다 (글자 수정 중에도 Ctrl+B/I/U)\n- 글자와 도형을 함께 묶기\n- 사각형 모서리 둥글기 손잡이 — 그냥 끌면 한 모서리, Shift를 누르고 끌면 네 모서리 모두\n\n## 0.9.11 (2026-12-04)\n- Shift 끌기의 수평·수직 고정이 덜 흔들립니다\n- 밑줄 위치를 글자 바로 아래로\n- 객체 묶기·묶음 풀기\n- 끌 때 다른 객체·페이지 가운데에 맞춰 주는 안내선\n- 테마 정리와 새 테마 6가지, 처음 켤 때 테마 고르기\n\n## 0.9.10 (2026-12-04)\n- Ctrl+Shift 끌기로 수평·수직 방향 복사\n- 굵게 풀기, 기울임·밑줄 단축키, 여러 글자 줄 서식 한꺼번에 바꾸기\n\n## 0.9.9 (2026-12-04)\n- Shift 끌기로 수평·수직 이동\n- 체크 표시가 네모 칸 크기에 자동으로 맞춰집니다\n- 서명을 여러 개 저장\n\n## 0.9.8 (2026-12-04)\n- Ctrl(⌘)·Alt를 누르고 끌어 객체 복사\n\n## 0.9.7 (2026-12-04)\n- 서명 등록, 자필 느낌 보정, 펜 질감, 다시 쓰기",
+  "pub_date": "2026-12-07T01:18:43Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZ1IvQktHdktZWlRacWtEQjI0eFpMSWtpbG1JVUhLVTY0RlplWmRvRGlqaVc4YkxnZ0NST3kxN2NTT0Z4RURhNytGb1o0dFcwZzJlZWt2ZXhneVVxQVNwMDJ2TkhucFFNPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NDAxNDkyCWZpbGU6QWlyUERGXzAuOS4xM194NjQtc2V0dXAuZXhlCXZlcnNpb246MC45LjEzCjg1Sk94OHlPeXRQNjFsYWhLOXJFNmJGK1BWR1JHUjhDNXRURlgrZy9nTHFtS2xmYXdLL0RVZTltOWNIS0UwWFkzVER3U3VSTnZGVEdybXhIdW56c0RnPT0K",
-      "url": "https://raw.githubusercontent.com/Geek-ohmtech/air-pdf/main/release/AirPDF_0.9.13_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZ1IvQktHdktZWlhvd0p3SktMaUY0cmVra09FNC9sOGRMSlRXS3IvSGJxUFlFZmtVbk9JZWxEWlBod2cwbXBqYWp0NERqeWRJMlphcnkrc3JKNXVBU0Y4K3lJSHg0a1E0PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NjA2MjU5CWZpbGU6QWlyUERGXzAuOS4xNF94NjQtc2V0dXAuZXhlCXZlcnNpb246MC45LjE0CkUvTWphZ1kza3d1ZDI4NzdxazI5UUcvWkJ5WGorclhFZUFkY29iR2hrOC9TYkJXazV2cnMycnhnRVRjTnJZUVV6ZGdrWTQ4VkM0TXJ4M1ZJVzcwbkF3PT0K",
+      "url": "https://raw.githubusercontent.com/Geek-ohmtech/air-pdf/main/release/AirPDF_0.9.14_x64-setup.exe"
     },
     "windows-x86_64-nsis": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZ1IvQktHdktZWlRacWtEQjI0eFpMSWtpbG1JVUhLVTY0RlplWmRvRGlqaVc4YkxnZ0NST3kxN2NTT0Z4RURhNytGb1o0dFcwZzJlZWt2ZXhneVVxQVNwMDJ2TkhucFFNPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NDAxNDkyCWZpbGU6QWlyUERGXzAuOS4xM194NjQtc2V0dXAuZXhlCXZlcnNpb246MC45LjEzCjg1Sk94OHlPeXRQNjFsYWhLOXJFNmJGK1BWR1JHUjhDNXRURlgrZy9nTHFtS2xmYXdLL0RVZTltOWNIS0UwWFkzVER3U3VSTnZGVEdybXhIdW56c0RnPT0K",
-      "url": "https://raw.githubusercontent.com/Geek-ohmtech/air-pdf/main/release/AirPDF_0.9.13_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZ1IvQktHdktZWlhvd0p3SktMaUY0cmVra09FNC9sOGRMSlRXS3IvSGJxUFlFZmtVbk9JZWxEWlBod2cwbXBqYWp0NERqeWRJMlphcnkrc3JKNXVBU0Y4K3lJSHg0a1E0PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NjA2MjU5CWZpbGU6QWlyUERGXzAuOS4xNF94NjQtc2V0dXAuZXhlCXZlcnNpb246MC45LjE0CkUvTWphZ1kza3d1ZDI4NzdxazI5UUcvWkJ5WGorclhFZUFkY29iR2hrOC9TYkJXazV2cnMycnhnRVRjTnJZUVV6ZGdrWTQ4VkM0TXJ4M1ZJVzcwbkF3PT0K",
+      "url": "https://raw.githubusercontent.com/Geek-ohmtech/air-pdf/main/release/AirPDF_0.9.14_x64-setup.exe"
     }
   }
 }
