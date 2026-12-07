@@ -1,5 +1,8 @@
 // 브라우저 시험 19: 업데이트 전 ‘바뀐 점’ 보기, 업데이트 후 ‘바뀐 점’ 안내 (설치판 기능을 흉내 내어 확인)
 import { createRequire } from 'node:module';
+import fs from 'node:fs';
+// 최신 버전은 바뀐 점 목록 맨 위 (릴리스마다 시험을 고치지 않게)
+const TOP = JSON.parse(fs.readFileSync(new URL('../src/changelog.json', import.meta.url), 'utf8'))[0].version;
 const { chromium } = createRequire(import.meta.url)('playwright');
 const shots = process.argv[2] || '';
 const b = await chromium.launch();
@@ -55,7 +58,7 @@ await ev(() => { window.__app.whatsNew('0.9.11'); }); // 창이 닫힐 때까지
 await page.waitForSelector('.modal .notes');
 const post = await ev(() => ({ title: document.querySelector('.modal h2').textContent, vers: [...document.querySelectorAll('.notes-ver h3')].map(x => x.firstChild.textContent), btns: [...document.querySelectorAll('.modal-actions button')].map(b => b.textContent) }));
 ok(/업데이트되었습니다/.test(post.title), `제목: ${post.title}`);
-ok(post.vers[0] === '버전 0.9.14' && post.vers.at(-1) === '버전 0.9.12' && !post.vers.includes('버전 0.9.11'), `0.9.11 이후 것만 (${post.vers.join(', ')})`);
+ok(post.vers[0] === `버전 ${TOP}` && post.vers.at(-1) === '버전 0.9.12' && !post.vers.includes('버전 0.9.11'), `0.9.11 이후 것만 (${post.vers.join(', ')})`);
 if (shots) await page.screenshot({ path: shots + '/notes-after.png' });
 await page.keyboard.press('Escape');
 
