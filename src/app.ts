@@ -19,6 +19,9 @@ type Mode = 'view' | 'edit';
 declare const __APP_VERSION__: string;
 const APP_VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '';
 import { CHANGELOG, between, cmpVer, notesView, parseNotes } from './ui/notes.ts';
+import donateConf from './donate.json';
+const DONATE = donateConf as { message: string; links: { label: string; url: string }[] };
+const HOMEPAGE = 'https://geek-ohmtech.github.io/air-pdf/';
 const PREF = 'airpdf.prefs';
 export const fmtSize = (n: number) => n < 1048576 ? `${Math.max(1, Math.round(n / 1024))}KB` : `${(n / 1048576).toFixed(2)}MB`;
 
@@ -349,22 +352,52 @@ export class App {
     this.engine.call('setAuthor', [P.author || '사용자']).catch(() => {});
     this.savePrefs(); toast('설정을 저장했습니다.');
   }
-  /** Air PDF 정보: 버전, 업데이트 확인 */
+  /** Air PDF 정보: 버전, 바뀐 점·홈페이지·후원, 업데이트 확인 */
   async about() {
     const ver = this.platform.version ? await this.platform.version().catch(() => '') : '';
     const dark = document.documentElement.getAttribute('data-theme') === 'dark' || (this.prefs.theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+    // 링크 줄: 누르면 정보 창을 닫고 해당 일을 한다 (단추 줄은 업데이트 확인·닫기만 — 좁은 창에서도 글자가 깨지지 않게)
+    let pick: string | null = null, links!: HTMLElement;
+    const link = (label: string, v: string, cls = '') => h('button', { class: 'linkbtn' + cls, type: 'button', onclick: (e: Event) => { pick = v; ((e.currentTarget as HTMLElement).closest('.modal')?.querySelector('.modal-actions .btn.primary') as HTMLElement | null)?.click(); } }, label);
     const body = h('div', { class: 'about' }, h('img', { src: dark ? 'logo-dark.png' : 'logo.png', alt: 'Air PDF' }),
       h('p', { class: 'start-slogan' }, '문서는 가볍게, 작업은 자유롭게'),
       h('p', { class: 'ver' }, ver ? `버전 ${ver}` : '웹판'),
-      h('p', { class: 'hint' }, 'PDFium 엔진 · MIT 라이선스'));
+      links = h('div', { class: 'about-links' }, link('바뀐 점', 'notes'), link('홈페이지', 'home'), link('GitHub', 'gh')),
+      h('p', { class: 'hint' }, 'PDFium 엔진 · MIT 라이선스 · 무료'));
+    // 후원 링크는 홈페이지의 설정을 받아 오는 대로 붙인다 (앱을 다시 내지 않고 링크를 바꿀 수 있게)
+    let conf = DONATE;
+    void this.donateConf().then(c => { conf = c; if (c.links.length && links.isConnected) links.append(link('♥ 후원하기', 'donate', ' donate')); });
     const r = await dialog({ title: 'Air PDF 정보', body, buttons: [
-      { label: 'GitHub 페이지', value: 'gh', left: true },
-      { label: '바뀐 점', value: 'notes' },
       ...(this.platform.checkUpdate ? [{ label: '업데이트 확인', value: 'up' }] : []),
       { label: '닫기', value: 'close', primary: true }] });
-    if (r?.value === 'gh') this.platform.openUrl('https://github.com/Geek-ohmtech/air-pdf');
-    else if (r?.value === 'up') this.checkUpdate(true);
-    else if (r?.value === 'notes') this.whatsNew(null);
+    const v = pick || r?.value;
+    if (v === 'gh') this.platform.openUrl('https://github.com/Geek-ohmtech/air-pdf');
+    else if (v === 'home') this.platform.openUrl(HOMEPAGE);
+    else if (v === 'up') this.checkUpdate(true);
+    else if (v === 'notes') this.whatsNew(null);
+    else if (v === 'donate') this.donate(conf);
+  }
+  private donateP: Promise<typeof DONATE> | null = null;
+  /** 후원 설정: 홈페이지에 올린 donate.json (없거나 연결이 안 되면 앱에 들어 있는 것) */
+  private donateConf() {
+    return this.donateP ||= (async () => {
+      try {
+        const r = await fetch(HOMEPAGE + 'donate.json', { cache: 'no-cache', signal: AbortSignal.timeout(3000) });
+        const j = await r.json();
+        if (Array.isArray(j?.links) && j.links.every((l: any) => typeof l?.label === 'string' && /^https:\/\//.test(l?.url))) return { message: String(j.message || DONATE.message), links: j.links };
+      } catch { /* 오프라인 등 */ }
+      this.donateP = null; // 다음에 다시 시도
+      return DONATE;
+    })();
+  }
+  /** 후원하기: donate.json의 링크들 */
+  async donate(conf?: typeof DONATE) {
+    const D = conf || await this.donateConf();
+    if (!D.links.length) return;
+    const body = h('div', { class: 'form' }, h('p', {}, D.message),
+      h('div', { class: 'donate-links' }, ...D.links.map(l => h('button', { class: 'btn', type: 'button', onclick: () => this.platform.openUrl(l.url) }, l.label))),
+      h('p', { class: 'hint' }, '누르면 브라우저에서 후원 페이지가 열립니다. 감사합니다!'));
+    await dialog({ title: '♥ Air PDF 후원하기', body, buttons: [{ label: '닫기', value: true, primary: true }] });
   }
 
   /* ───────────── 화면 구성 ───────────── */

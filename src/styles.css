@@ -362,7 +362,8 @@ select.fld-input { padding: 0; }
 .modal.wide { width: min(620px, 100%); }
 .modal h2 { margin: 0; font-size: 16px; }
 .modal p { margin: 0; line-height: 1.6; }
-.modal-actions { display: flex; justify-content: flex-end; gap: 8px; padding: 0 20px; flex: none; }
+.modal-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding: 0 20px; flex: none; }
+.modal-actions .btn { white-space: nowrap; }
 .form { display: flex; flex-direction: column; gap: 6px; }
 .form.grid2 { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 8px 12px; }
 .form .chk { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; }
@@ -537,6 +538,11 @@ body.drop-in-thumbs .dropzone { display: none; }
 .about { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
 .about img { height: 70px; }
 .about .ver { font-family: var(--mono); font-size: 13px; color: var(--muted); }
+.about-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 6px; margin-top: 4px; }
+.linkbtn { border: 0; background: none; padding: 4px 8px; border-radius: 6px; color: var(--accent); font: inherit; font-size: 14px; cursor: pointer; white-space: nowrap; }
+.linkbtn:hover { background: var(--accent-soft); }
+.linkbtn.donate { font-weight: 600; }
+.donate-links { display: flex; flex-wrap: wrap; gap: 8px; }
 /* 문서 여는 중: 도구줄 바로 아래 가는 막대 (0.15초 안에 끝나면 안 보임) */
 .load-bar { position: fixed; left: 0; right: 0; top: 0; height: 3px; z-index: 75; overflow: hidden; pointer-events: none; opacity: 0; transition: opacity .15s; }
 .load-bar.on { opacity: 1; transition-delay: .15s; }

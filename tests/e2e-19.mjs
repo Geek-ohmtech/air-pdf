@@ -61,12 +61,24 @@ await page.keyboard.press('Escape');
 
 // (4) 정보 창에 ‘바뀐 점’ 단추
 const aboutP = ev(() => window.__app.about());
-await page.waitForSelector('.modal-actions button:has-text("바뀐 점")');
-await page.click('.modal-actions button:has-text("바뀐 점")');
+await page.waitForSelector('.about-links .linkbtn:has-text("바뀐 점")');
+await page.click('.about-links .linkbtn:has-text("바뀐 점")');
 await page.waitForSelector('.modal .notes');
 ok(await ev(() => document.querySelectorAll('.notes-ver').length >= 1), '정보 창 → 바뀐 점 보기');
 await page.keyboard.press('Escape');
 await aboutP;
+
+// (5) 후원 링크: 홈페이지의 donate.json을 받아 오면 정보 창에 ‘후원하기’가 붙고, 누르면 그 링크를 연다
+await page.route('https://geek-ohmtech.github.io/air-pdf/donate.json', r => r.fulfill({ contentType: 'application/json', body: JSON.stringify({ message: '시험 후원 문구', links: [{ label: '시험 후원', url: 'https://example.com/donate' }] }) }));
+await ev(() => { window.__opened = []; window.__app.platform.openUrl = u => window.__opened.push(u); window.__app.donateP = null; window.__app.about(); });
+await page.waitForSelector('.linkbtn.donate', { timeout: 5000 }).catch(() => {});
+ok(await ev(() => !!document.querySelector('.linkbtn.donate')), '홈페이지 설정을 받아 정보 창에 후원하기가 붙음');
+await page.click('.linkbtn.donate');
+await page.waitForSelector('.donate-links');
+ok(await ev(() => document.querySelector('.modal .form p')?.textContent === '시험 후원 문구'), '후원 창에 받아 온 문구');
+await page.click('.donate-links .btn');
+ok(await ev(() => window.__opened.includes('https://example.com/donate')), '후원 링크를 엶');
+await page.keyboard.press('Escape');
 
 ok(!errs.length, '콘솔 오류 없음' + (errs.length ? ': ' + errs.join(' | ') : ''));
 await b.close();

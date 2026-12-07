@@ -17,6 +17,16 @@ const shipped = latest?.version || version;
 const exe = 'release/AirPDF-setup.exe';
 const size = fs.existsSync(exe) ? `${(fs.statSync(exe).size / 1048576).toFixed(1)}MB` : '';
 const entry = log.find(e => e.version === shipped) || log[0];
+const donate = JSON.parse(fs.readFileSync('src/donate.json', 'utf8'));
+const hasDonate = donate.links?.length > 0;
+const donateSec = hasDonate ? `
+  <section id="donate" class="sec">
+    <div class="wrap narrow donate">
+      <h2>♥ 후원하기</h2>
+      <p class="hint">${esc(donate.message)}</p>
+      <div class="cta">${donate.links.map((l, i) => `<a class="btn${i ? '' : ' primary'}" href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label)}</a>`).join('')}</div>
+    </div>
+  </section>` : '';
 
 const item = (e, i) => `
       <article class="news-item" id="v${esc(e.version)}">
@@ -41,7 +51,10 @@ if (!size) html = html.replaceAll(' · {{SIZE}}', '');
 html = html
   .replaceAll('{{VERSION}}', esc(shipped)).replaceAll('{{DATE}}', esc(entry?.date || ''))
   .replaceAll('{{SIZE}}', esc(size)).replaceAll('{{DOWNLOAD}}', DOWNLOAD).replaceAll('{{SITE}}', SITE)
-  .replace('{{NEWS}}', news);
+  .replace('{{NEWS}}', news)
+  .replace('{{DONATE}}', donateSec)
+  .replace('{{DONATE_NAV}}', hasDonate ? '      <a href="#donate">후원</a>\n' : '')
+  .replace('{{DONATE_FAQ}}', hasDonate ? ' 도움이 되었다면 <a href="#donate">후원</a>으로 응원해 주세요.' : '');
 fs.writeFileSync(path.join(out, 'index.html'), html);
 fs.copyFileSync('site/site.css', path.join(out, 'site.css'));
 for (const f of ['shot.jpg']) if (fs.existsSync(path.join('site', f))) fs.copyFileSync(path.join('site', f), path.join(out, f));
@@ -63,5 +76,7 @@ ${visible.slice(0, 20).map(e => `  <entry>
 </feed>
 `;
 fs.writeFileSync(path.join(out, 'feed.xml'), feed);
+// 앱이 받아 가는 후원 설정 (링크만 바꿀 때 앱을 다시 내지 않아도 됨)
+fs.writeFileSync(path.join(out, 'donate.json'), JSON.stringify({ message: donate.message, links: donate.links || [] }, null, 2) + '\n');
 fs.writeFileSync(path.join(out, '.nojekyll'), '');
 console.log(`_site/ → 홈페이지(버전 ${shipped}${size ? ', ' + size : ''}, 소식 ${visible.length}개) + 웹판 app/ + feed.xml`);
