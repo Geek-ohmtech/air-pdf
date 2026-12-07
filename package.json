@@ -9,6 +9,7 @@
     "dev": "npm run assets && vite",
     "build": "npm run assets && vite build",
     "preview": "vite preview",
+    "site": "npm run build && node scripts/build-site.mjs",
     "typecheck": "tsc --noEmit",
     "test:engine": "node --experimental-strip-types tests/engine.test.ts",
     "tauri": "tauri",

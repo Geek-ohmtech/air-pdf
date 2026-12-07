@@ -16,7 +16,7 @@
 | 운영체제 | 파일 |
 |---|---|
 | Windows 10/11 | **[Air PDF 설치 파일 받기](https://raw.githubusercontent.com/Geek-ohmtech/air-pdf/main/release/AirPDF-setup.exe)** — 누르면 바로 받아집니다. 이 링크는 항상 최신 버전입니다 |
-| 웹 | `npm run build`로 만든 `dist/` 폴더를 아무 정적 웹 서버에 올리면 됩니다 (아래 “웹판을 바로 쓸 수 있게 올리기”) |
+| 웹 | **[설치 없이 웹에서 쓰기](https://geek-ohmtech.github.io/air-pdf/app/)** · 홈페이지: <https://geek-ohmtech.github.io/air-pdf/> (업데이트 소식·다운로드) |
 | macOS · Linux | 추후 지원 |
 
 한 번 설치하면 다음부터는 **자동 업데이트**됩니다: 켤 때 새 버전을 확인하고, 오른쪽 아래 “지금 업데이트”를 누르면 받아서 다시 시작합니다(메뉴 ⋯ → 업데이트 확인). 업데이트 파일은 서명을 확인한 뒤에만 설치합니다.
@@ -155,7 +155,7 @@ npm run desktop:build
 
 ### 웹판을 바로 쓸 수 있게 올리기
 
-`dist/` 폴더는 정적 파일뿐이라 어떤 웹 서버에도 올릴 수 있습니다. GitHub를 쓰면 `.github/workflows/pages.yml`이 `main`에 올릴 때마다 GitHub Pages로 배포합니다 (저장소 **Settings → Pages → Source**를 **GitHub Actions**로 한 번 바꿔 두세요).
+`npm run site`는 웹판을 빌드하고 `_site/`에 홈페이지(`site/`의 틀 + `src/changelog.json`의 업데이트 소식 + 피드 `feed.xml`)와 웹판(`app/`)을 모읍니다. 정적 파일뿐이라 어떤 웹 서버에도 올릴 수 있습니다. GitHub에서는 `.github/workflows/pages.yml`이 `main`에 올릴 때마다 GitHub Pages로 배포합니다 (저장소 **Settings → Pages → Source**를 **GitHub Actions**로 한 번 바꿔 두세요).
 
 ### Windows 설치 파일을 GitHub에서 자동으로 만들기
 

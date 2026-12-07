@@ -1,4 +1,5 @@
-# 웹판을 GitHub Pages에 올린다 (저장소 Settings → Pages → Source: GitHub Actions)
+# 홈페이지(소개·다운로드·업데이트 소식)와 웹판(/app/)을 GitHub Pages에 올린다
+# 처음 한 번: 저장소 Settings → Pages → Source를 GitHub Actions로
 name: 웹판 배포
 
 on:
@@ -25,9 +26,9 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
-      - run: npm ci && npm run build
+      - run: npm ci && npm run site
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
-        with: { path: dist }
+        with: { path: _site }
       - id: deployment
         uses: actions/deploy-pages@v4

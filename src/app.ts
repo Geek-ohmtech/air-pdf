@@ -525,6 +525,7 @@ export class App {
         h('div', { class: 'start-btns' }, h('button', { class: 'btn primary big', type: 'button', onclick: () => this.pickAndOpen() }, icon('open'), 'PDF 열기'),
           h('button', { class: 'btn big', type: 'button', onclick: () => import('./tools.ts').then(m => m.imagesToPdf(this)) }, icon('image'), '이미지로 PDF 만들기')),
         h('p', { class: 'start-hint' }, this.platform.kind === 'web' ? '또는 이 창에 PDF를 끌어다 놓으세요. 파일은 이 컴퓨터 밖으로 나가지 않습니다.' : '또는 이 창에 PDF를 끌어다 놓으세요.'),
+        this.platform.kind === 'web' ? h('p', { class: 'start-hint' }, h('a', { href: 'https://geek-ohmtech.github.io/air-pdf/#download', target: '_blank', rel: 'noopener' }, 'Windows용 설치판 받기'), ' · ', h('a', { href: 'https://geek-ohmtech.github.io/air-pdf/#news', target: '_blank', rel: 'noopener' }, '업데이트 소식')) : null,
         this.startRecent = h('div', { class: 'recent' }),
         h('div', { class: 'start-keys' },
           ...[['Ctrl+O', '열기'], ['Ctrl+F', '찾기'], ['Ctrl+E', '보기/편집 전환'], ['Ctrl+휠', '확대'], ['F1', '단축키']].map(([k, v]) => h('span', {}, h('kbd', {}, k), ' ', v)))));
