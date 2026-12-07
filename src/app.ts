@@ -18,6 +18,7 @@ export interface DocState {
 type Mode = 'view' | 'edit';
 declare const __APP_VERSION__: string;
 const APP_VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '';
+import { CHANGELOG, between, cmpVer, notesView, parseNotes } from './ui/notes.ts';
 const PREF = 'airpdf.prefs';
 export const fmtSize = (n: number) => n < 1048576 ? `${Math.max(1, Math.round(n / 1024))}KB` : `${(n / 1048576).toFixed(2)}MB`;
 
@@ -40,7 +41,7 @@ export class App {
   private searchInput!: HTMLInputElement; private saveBtn!: HTMLButtonElement; private modeBtns!: HTMLElement;
   private hits: SearchHit[] = []; private hitByPage = new Map<number, SearchHit[]>(); private hitIdx = -1; private lastQuery = '';
   private searchOpts = { matchCase: false, wholeWord: false };
-  prefs: { theme: string; spread: boolean; night: boolean; sidebar: boolean; author: string; shortcuts?: Record<string, string[]>; autoUpdate?: boolean; accent?: string; scanSuggest?: boolean; scanDefault?: { correct: boolean; ocr: boolean }; recent?: { on: boolean; days: number; max: number }; printerAsked?: boolean; print?: { fit: 'fit' | 'actual'; color: 'color' | 'gray' | 'bw'; quality: 'std' | 'high' }; themeIntroVersion?: string } = { theme: 'system', spread: false, night: false, sidebar: true, author: '' };
+  prefs: { theme: string; spread: boolean; night: boolean; sidebar: boolean; author: string; shortcuts?: Record<string, string[]>; autoUpdate?: boolean; accent?: string; scanSuggest?: boolean; scanDefault?: { correct: boolean; ocr: boolean }; recent?: { on: boolean; days: number; max: number }; printerAsked?: boolean; print?: { fit: 'fit' | 'actual'; color: 'color' | 'gray' | 'bw'; quality: 'std' | 'high' }; themeIntroVersion?: string; lastVersion?: string } = { theme: 'system', spread: false, night: false, sidebar: true, author: '' };
 
   constructor(engine: EngineClient, platform: Platform) {
     this.engine = engine; this.platform = platform;
@@ -118,14 +119,28 @@ export class App {
     if (platform.printer && (!platform.tabs || platform.tabs.label === 'main')) setTimeout(() => this.offerPrinter(), 2500);
     setTimeout(() => this.maybeThemeIntro(), 900);
   }
-  /** 처음 실행하거나 새 버전으로 올라온 뒤 첫 실행이면 테마 고르는 창을 한 번 띄운다 (건너뛰면 기존 테마 유지) */
+  /** 처음 실행이면 테마 고르는 창, 새 버전으로 올라온 뒤 첫 실행이면 ‘바뀐 점’ 창을 한 번 띄운다 */
   private async maybeThemeIntro() {
     if (!APP_VERSION || this.platform.kind === 'web') return; // 설치판에서만 (웹은 방문마다 떠서 번거로움)
-    if (this.prefs.themeIntroVersion === APP_VERSION) return; // 이 버전에서는 이미 안내함
+    const prev = this.prefs.lastVersion || this.prefs.themeIntroVersion || null; // 지난번에 켠 버전 (예전 판은 테마 안내 기록으로 안다)
+    if (prev === APP_VERSION) return; // 이 버전에서는 이미 안내함
     if (document.querySelector('.modal-back')) { setTimeout(() => this.maybeThemeIntro(), 1500); return; } // 다른 창이 열려 있으면 조금 뒤에
-    const first = !this.prefs.themeIntroVersion;
-    this.prefs.themeIntroVersion = APP_VERSION; this.savePrefs(); // 한 번만 뜨도록 먼저 기록
-    await this.themeDialog(first ? 'welcome' : 'update');
+    this.prefs.lastVersion = APP_VERSION; this.prefs.themeIntroVersion = APP_VERSION; this.savePrefs(); // 한 번만 뜨도록 먼저 기록
+    if (!prev) { await this.themeDialog('welcome'); return; }
+    if (cmpVer(prev, APP_VERSION) < 0) await this.whatsNew(prev);
+  }
+  /** 업데이트한 뒤: 지난 버전 이후 바뀐 점 (from 없이 부르면 최근 내역) */
+  async whatsNew(from: string | null = null) {
+    const cur = APP_VERSION || CHANGELOG[0]?.version || '';
+    let list = between(CHANGELOG, from, cur);
+    if (!from) list = list.slice(0, 6);
+    if (!list.length) list = CHANGELOG.slice(0, 1);
+    const r = await dialog({
+      title: from ? `Air PDF ${cur} 버전으로 업데이트되었습니다` : '바뀐 점', wide: true,
+      body: h('div', { class: 'form' }, from ? h('p', { class: 'hint' }, `${from} → ${cur} 사이에 바뀐 점입니다.`) : null, notesView(list)),
+      buttons: [...(this.platform.kind !== 'web' ? [{ label: '테마 바꾸기', value: 'theme', left: true }] : []), { label: '확인', value: 'ok', primary: true }],
+    });
+    if (r?.value === 'theme') await this.themeDialog('update');
   }
 
   /* ───────────── 탐색기에서 넘어온 일 ───────────── */
@@ -215,10 +230,21 @@ export class App {
     document.querySelector('.update-bar')?.remove();
     const bar = h('div', { class: 'update-bar', role: 'status' },
       h('span', {}, '새 버전 ', h('b', {}, info.version), '이 나왔습니다.'),
+      h('button', { class: 'btn sm', type: 'button', onclick: () => this.updateNotes(info, bar) }, '바뀐 점'),
       h('button', { class: 'btn sm', type: 'button', onclick: () => bar.remove() }, '나중에'),
       h('button', { class: 'btn sm primary', type: 'button', onclick: () => this.installUpdate(info, bar) }, '지금 업데이트'));
-    if (info.notes) bar.title = info.notes;
     document.body.append(bar);
+  }
+  /** 업데이트하기 전에: 새 버전에서 바뀌는 점 (지금 버전 이후 것만) */
+  private async updateNotes(info: UpdateInfo, bar: HTMLElement) {
+    const cur = (await this.platform.version?.().catch(() => '')) || APP_VERSION;
+    let list = between(parseNotes(info.notes, info.version), cur || null, info.version);
+    const body = h('div', { class: 'form' }, h('p', { class: 'hint' }, `지금 버전 ${cur || '?'} → 새 버전 ${info.version}`));
+    if (list.length) body.append(notesView(list));
+    else body.append(h('p', {}, info.notes?.trim() || '자세한 내용이 없습니다.'));
+    const r = await dialog({ title: `새 버전 ${info.version}에서 바뀌는 점`, wide: true, body,
+      buttons: [{ label: '나중에', value: false }, { label: '지금 업데이트', value: true, primary: true }] });
+    if (r?.value) this.installUpdate(info, bar);
   }
   private async installUpdate(u: UpdateInfo, bar: HTMLElement) {
     if (this.tabs.some(t => t.dirty) && !await confirmBox('업데이트', '저장하지 않은 문서가 있습니다. 업데이트하면 프로그램이 다시 시작되어 편집 내용이 사라집니다. 계속할까요?', '업데이트', true)) return;
@@ -333,10 +359,12 @@ export class App {
       h('p', { class: 'hint' }, 'PDFium 엔진 · MIT 라이선스'));
     const r = await dialog({ title: 'Air PDF 정보', body, buttons: [
       { label: 'GitHub 페이지', value: 'gh', left: true },
+      { label: '바뀐 점', value: 'notes' },
       ...(this.platform.checkUpdate ? [{ label: '업데이트 확인', value: 'up' }] : []),
       { label: '닫기', value: 'close', primary: true }] });
     if (r?.value === 'gh') this.platform.openUrl('https://github.com/Geek-ohmtech/air-pdf');
     else if (r?.value === 'up') this.checkUpdate(true);
+    else if (r?.value === 'notes') this.whatsNew(null);
   }
 
   /* ───────────── 화면 구성 ───────────── */

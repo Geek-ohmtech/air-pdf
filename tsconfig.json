@@ -8,6 +8,7 @@
     "noImplicitAny": false,
     "noUnusedLocals": false,
     "allowImportingTsExtensions": true,
+    "resolveJsonModule": true,
     "noEmit": true,
     "skipLibCheck": true,
     "types": ["vite/client"]
