@@ -85,9 +85,6 @@ jobs:
           "$APP/Contents/MacOS/air-pdf" "$PWD/tests/fixtures/sample.pdf" &
           sleep 20
           mkdir -p check && screencapture -x check/mac-run.png
-          # 화면이 작은 시험 기기라 창을 왼쪽 위로 옮기고 줄여서 한 번 더 (신호등 단추 위치 확인용)
-          osascript -e 'tell application "System Events" to tell (first process whose unix id is '"$!"') to set {position, size} of window 1 to {{0, 30}, {960, 640}}' || true
-          sleep 3 && screencapture -x check/mac-run-2.png
           kill %1 || true
       - uses: actions/upload-artifact@v4
         if: ${{ matrix.enabled && github.event_name == 'workflow_dispatch' && startsWith(matrix.os, 'macos') }}

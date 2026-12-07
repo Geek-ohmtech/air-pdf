@@ -120,6 +120,20 @@ fn send_transfer(app: tauri::AppHandle, label: String, id: u64) -> Result<(), St
     let _ = w.set_focus();
     app.emit_to(label.as_str(), "take-doc", id).map_err(|e| e.to_string())
 }
+fn fit_to_screen(w: &tauri::WebviewWindow) {
+    let (Ok(Some(m)), Ok(size)) = (w.current_monitor(), w.outer_size()) else { return };
+    let (pos, area) = (m.work_area().position, m.work_area().size);
+    let (mw, mh) = ((area.width as f64 * 0.94) as u32, (area.height as f64 * 0.94) as u32);
+    if size.width > mw || size.height > mh {
+        let (nw, nh) = (size.width.min(mw), size.height.min(mh));
+        let _ = w.set_size(tauri::PhysicalSize::new(nw, nh));
+        // center()는 바뀌기 전 크기로 계산할 수 있어 직접 가운데 자리를 정한다
+        let x = pos.x + (area.width.saturating_sub(nw) / 2) as i32;
+        let y = pos.y + (area.height.saturating_sub(nh) / 2) as i32;
+        let _ = w.set_position(tauri::PhysicalPosition::new(x, y));
+    }
+}
+
 /// 맡긴 문서로 새 창을 연다 (x, y: 창을 놓을 화면 위치, 논리 픽셀)
 #[tauri::command]
 async fn new_window(app: tauri::AppHandle, id: u64, x: f64, y: f64, w: f64, h: f64) -> Result<(), String> {
@@ -615,6 +629,8 @@ pub fn run() {
             i
         })))
         .setup(|_app| {
+            // 첫 창(1280×860)이 화면보다 크면(작은 노트북 등) 화면 작업 영역에 맞춰 줄이고 가운데로
+            if let Some(w) = _app.get_webview_window("main") { fit_to_screen(&w); }
             // 탐색기 미리보기 연결은 켤 때마다 확인한다 (빠르고, 이미 있으면 건드리지 않음)
             #[cfg(windows)]
             std::thread::spawn(|| {
