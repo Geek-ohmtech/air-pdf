@@ -3,115 +3,192 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Air PDF — 무료 PDF 보기·편집 프로그램</title>
-<meta name="description" content="설치 없이 웹에서, 또는 가벼운 Windows 프로그램으로. PDF 보기·글자 수정·서명·체크·주석·합치기·나누기·글자 인식(OCR)·개인정보 영역 삭제까지 무료로. 파일은 내 컴퓨터 밖으로 나가지 않습니다.">
-<meta property="og:title" content="Air PDF — 무료 PDF 보기·편집 프로그램">
-<meta property="og:description" content="문서는 가볍게, 작업은 자유롭게. 웹에서 바로 쓰거나 Windows용으로 받으세요.">
+<title>Air PDF — 문서는 가볍게. 작업은 자유롭게.</title>
+<meta name="description" content="무료 PDF 보기·편집 프로그램. 글자 수정, 서명·체크, 주석, 합치기·나누기, 글자 인식(OCR), 개인정보 영역 삭제까지. 파일은 내 컴퓨터 밖으로 나가지 않습니다.">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta property="og:title" content="Air PDF — 문서는 가볍게. 작업은 자유롭게.">
+<meta property="og:description" content="무료 PDF 보기·편집 프로그램. 웹에서 바로 쓰거나 Windows용으로 받으세요.">
 <meta property="og:image" content="{{SITE}}shot.jpg">
 <meta property="og:type" content="website">
 <link rel="icon" href="icon.png">
-<link rel="alternate" type="application/atom+xml" title="Air PDF 업데이트 소식" href="feed.xml">
+<link rel="alternate" type="application/atom+xml" title="Air PDF 새로운 소식" href="feed.xml">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="stylesheet" href="site.css">
+<script>document.documentElement.classList.add('js')</script>
 </head>
 <body>
-<header class="top">
-  <div class="wrap top-in">
-    <a class="brand" href="./"><img class="logo-light" src="logo.png" alt="Air PDF"><img class="logo-dark" src="logo-dark.png" alt="Air PDF"></a>
-    <nav class="nav">
+<!-- 아이콘 그라데이션 -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="g1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2b9af3"/><stop offset="1" stop-color="#6a5cff"/></linearGradient>
+    <linearGradient id="g2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff8a3d"/><stop offset="1" stop-color="#ff3d77"/></linearGradient>
+    <linearGradient id="g3" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#22c3a6"/><stop offset="1" stop-color="#2b9af3"/></linearGradient>
+  </defs>
+</svg>
+
+<nav class="gnav" aria-label="주 메뉴">
+  <div class="gnav-in">
+    <a class="brand" href="./" aria-label="Air PDF 처음으로"><img class="logo-light" src="logo.png" alt="Air PDF"><img class="logo-dark" src="logo-dark.png" alt=""></a>
+    <div class="gnav-links">
       <a href="#features">기능</a>
-      <a href="#news">업데이트 소식</a>
-      <a href="#download">다운로드</a>
-{{DONATE_NAV}}      <a class="btn sm" href="app/">웹에서 쓰기</a>
-    </nav>
+      <a href="#privacy">개인정보</a>
+      <a href="#news">새로운 소식</a>
+      <a href="app/">웹에서 쓰기</a>
+{{DONATE_NAV}}    </div>
+    <a class="pill sm" href="#download">다운로드</a>
   </div>
-</header>
+</nav>
 
 <main>
+  <!-- 첫 화면 -->
   <section class="hero">
-    <div class="wrap hero-in">
-      <div class="hero-text">
-        <p class="eyebrow">무료 PDF 보기·편집 프로그램</p>
-        <h1>문서는 가볍게,<br>작업은 자유롭게</h1>
-        <p class="lead">PDF를 보고, 글자를 바로 고치고, 서명·체크·주석을 넣고, 페이지를 합치고 나누세요. 모든 처리는 내 컴퓨터 안에서 하고 파일을 서버로 보내지 않습니다.</p>
-        <div class="cta">
-          <a class="btn primary big" href="{{DOWNLOAD}}" data-dl>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 19h16"/></svg>
-            Windows용 무료 다운로드
-          </a>
-          <a class="btn big" href="app/">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/></svg>
-            설치 없이 웹에서 쓰기
-          </a>
-        </div>
-        <p class="meta">버전 {{VERSION}} · {{DATE}} · Windows 10/11 · {{SIZE}} · 자동 업데이트</p>
-      </div>
-      <figure class="hero-shot"><img src="shot.jpg" alt="Air PDF 편집 화면" width="1280" height="800"></figure>
+    <p class="kicker reveal">Air PDF</p>
+    <h1 class="reveal">문서는 가볍게.<br><span class="grad">작업은 자유롭게.</span></h1>
+    <p class="sub reveal">보고, 고치고, 서명하고, 정리하는 무료 PDF 프로그램.</p>
+    <div class="cta reveal">
+      <a class="pill" href="{{DOWNLOAD}}" data-dl>Windows용 무료 다운로드</a>
+      <a class="more" href="app/">설치 없이 웹에서 쓰기 <span aria-hidden="true">›</span></a>
+    </div>
+    <p class="meta reveal">버전 {{VERSION}} · Windows 10/11 · {{SIZE}} · 자동 업데이트</p>
+    <figure class="hero-visual reveal">
+      <div class="glow" aria-hidden="true"></div>
+      <img src="shot.jpg" alt="Air PDF로 계약서 제목을 고르는 편집 화면" width="2560" height="1600">
+    </figure>
+  </section>
+
+  <!-- 0, 0, 0 -->
+  <section class="zeros">
+    <div class="wrap zeros-in">
+      <div class="zero reveal"><strong>0<small>원</small></strong><span>모든 기능이 무료.</span></div>
+      <div class="zero reveal"><strong>0<small>개</small></strong><span>광고도, 회원 가입도 없이.</span></div>
+      <div class="zero reveal"><strong>0<small>바이트</small></strong><span>서버로 보내는 문서.</span></div>
     </div>
   </section>
 
+  <!-- 기능 -->
   <section id="features" class="sec">
     <div class="wrap">
-      <h2>필요한 건 다 있고, 무겁지 않습니다</h2>
-      <div class="grid">
-        <article class="card"><h3>원래 글자 그대로 고치기</h3><p>PDF 속 글자를 눌러 바로 고칩니다. 글꼴·크기·굵게·기울임·밑줄도 그대로 맞춥니다.</p></article>
-        <article class="card"><h3>서명·체크·도장</h3><p>서명을 등록해 두고 끌어다 놓기. 네모 칸을 찾아 체크 표시를 반듯하게 넣습니다.</p></article>
-        <article class="card"><h3>도형·글상자·표</h3><p>사각형·원·선·자유선, 글상자와 표를 넣고 맞춤·묶기·안내선으로 깔끔하게 정리합니다.</p></article>
-        <article class="card"><h3>주석과 형광펜</h3><p>형광펜·밑줄·메모·펜. 스캔 문서나 그림 위에도 칠할 수 있습니다.</p></article>
-        <article class="card"><h3>페이지 구성</h3><p>합치기·나누기·순서 바꾸기·회전·삭제, 이미지로 PDF 만들기와 이미지로 내보내기.</p></article>
-        <article class="card"><h3>개인정보 영역 삭제</h3><p>덮어 가리는 게 아니라 PDF에서 실제로 지웁니다. 주민등록번호 같은 정보를 안전하게 없앨 때.</p></article>
-        <article class="card"><h3>글자 인식 (OCR)</h3><p>스캔한 문서도 찾기·복사가 되도록 글자를 인식합니다. 한국어 지원.</p></article>
-        <article class="card"><h3>Air PDF 프린터</h3><p>워드·한글·브라우저 어디서든 인쇄에서 Air PDF를 고르면 PDF로 만들어 바로 엽니다. (Windows)</p></article>
-        <article class="card"><h3>가볍고 빠르게</h3><p>크롬이 쓰는 PDF 엔진(PDFium)을 쓰고, 고친 부분만 다시 그려 편집이 즉각적입니다.</p></article>
+      <h2 class="title reveal">필요한 건 다.<br>무거운 건 빼고.</h2>
+      <div class="bento">
+        <article class="tile span2 tall reveal">
+          <div class="tile-text">
+            <p class="eyebrow">글자 수정</p>
+            <h3>원래 글자 그대로,<br>바로 고칩니다.</h3>
+            <p>PDF 속 글자를 두 번 누르면 끝. 글꼴·크기·굵게·기울임·밑줄까지 그대로 맞춥니다.</p>
+          </div>
+          <img class="tile-shot" src="shot-edit.jpg" alt="계약서 제목 글줄을 골라 고치는 화면" loading="lazy" width="1800" height="1120">
+        </article>
+        <article class="tile reveal">
+          <svg class="ico" viewBox="0 0 48 48" aria-hidden="true"><path stroke="url(#g2)" d="M8 34c6-1 9-11 13-11 3 0 1 8 5 8 3 0 4-5 7-5 2 0 3 3 7 3M8 41h32"/></svg>
+          <h3>서명·체크·도장</h3>
+          <p>서명을 등록해 두고 끌어다 놓기. 네모 칸을 찾아 체크를 반듯하게.</p>
+        </article>
+        <article class="tile reveal">
+          <svg class="ico" viewBox="0 0 48 48" aria-hidden="true"><path stroke="url(#g1)" d="M10 36 30 16l4 4-20 20H10v-4ZM27 19l4 4M8 42h32"/><path stroke="url(#g1)" opacity=".45" stroke-width="8" d="M24 42h16"/></svg>
+          <h3>주석과 형광펜</h3>
+          <p>형광펜·밑줄·메모·펜. 스캔 문서나 그림 위에도 칠합니다.</p>
+        </article>
+        <article class="tile span2 wide reveal">
+          <div class="tile-text">
+            <p class="eyebrow">페이지 구성</p>
+            <h3>합치고, 나누고, 돌리고.</h3>
+            <p>페이지를 크게 늘어놓고 끌어서 순서를 바꿉니다. PDF·이미지 삽입, 추출, 삭제까지.</p>
+          </div>
+          <img class="tile-shot" src="shot-pages.jpg" alt="12페이지를 늘어놓은 페이지 구성 화면" loading="lazy" width="2560" height="1600">
+        </article>
+        <article class="tile reveal">
+          <svg class="ico" viewBox="0 0 48 48" aria-hidden="true"><path stroke="url(#g3)" d="M8 16V9h7M33 9h7v7M40 32v7h-7M15 39H8v-7M15 20h18M15 26h18M15 32h11"/></svg>
+          <h3>스캔도 글자로</h3>
+          <p>글자 인식(OCR)으로 스캔한 문서도 찾기·복사가 됩니다. 한국어 지원.</p>
+        </article>
+        <article class="tile reveal">
+          <svg class="ico" viewBox="0 0 48 48" aria-hidden="true"><rect stroke="url(#g1)" x="7" y="9" width="18" height="14" rx="4"/><circle stroke="url(#g2)" cx="32" cy="16" r="7"/><path stroke="url(#g3)" d="M9 39 19 28l7 7M27 39h14M34 32v14"/></svg>
+          <h3>도형·글상자·표</h3>
+          <p>둥근 모서리, 맞춤, 묶기, 안내선으로 깔끔하게 정리합니다.</p>
+        </article>
+        <article class="tile reveal">
+          <svg class="ico" viewBox="0 0 48 48" aria-hidden="true"><path stroke="url(#g1)" d="M14 18V8h20v10M14 34H9a3 3 0 0 1-3-3V21a3 3 0 0 1 3-3h30a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3h-5"/><path stroke="url(#g2)" d="M14 28h20v13H14z"/></svg>
+          <h3>Air PDF 프린터</h3>
+          <p>워드·한글·브라우저 어디서든 인쇄에서 고르면 바로 PDF로. (Windows)</p>
+        </article>
+        <article class="tile reveal">
+          <svg class="ico" viewBox="0 0 48 48" aria-hidden="true"><path stroke="url(#g1)" d="M34 30A14 14 0 0 1 20 10a14 14 0 1 0 14 20Z"/><path stroke="url(#g2)" d="M34 8v6M31 11h6M40 18v4M38 20h4"/></svg>
+          <h3>밝게, 어둡게</h3>
+          <p>시스템 설정을 따르거나 직접 고르고, 강조색도 취향대로.</p>
+        </article>
       </div>
     </div>
   </section>
 
+  <!-- 속도 -->
+  <section class="speed">
+    <div class="wrap speed-in">
+      <p class="eyebrow reveal">더 빨라진 편집</p>
+      <p class="big-num reveal"><span class="grad">15배</span></p>
+      <p class="speed-text reveal">크게 확대해서 고칠 때, 화면 갱신이 최대 15배 빨라졌습니다.<br>페이지 전체가 아니라 바뀐 부분만 다시 그리니까요.</p>
+      <p class="footnote reveal">크롬이 쓰는 PDF 엔진, PDFium 위에서 동작합니다.</p>
+    </div>
+  </section>
+
+  <!-- 개인정보 -->
+  <section id="privacy" class="dark-sec">
+    <div class="wrap">
+      <h2 class="title reveal">당신의 문서는,<br><span class="grad">당신의 컴퓨터에.</span></h2>
+      <p class="lead reveal">Air PDF는 모든 처리를 내 컴퓨터 안에서 합니다. 웹판도 프로그램만 내려받을 뿐, 문서는 어디에도 올리지 않습니다.</p>
+      <div class="points">
+        <div class="point reveal"><svg class="ico sm" viewBox="0 0 48 48" aria-hidden="true"><path stroke="url(#g3)" d="M24 6 9 12v10c0 10 6.5 17 15 20 8.5-3 15-10 15-20V12L24 6Z"/><path stroke="url(#g3)" d="m17 24 5 5 9-10"/></svg><h3>올리지 않습니다</h3><p>문서 처리에 서버를 쓰지 않습니다. 설치판은 인터넷이 끊겨도 그대로 씁니다.</p></div>
+        <div class="point reveal"><svg class="ico sm" viewBox="0 0 48 48" aria-hidden="true"><path stroke="url(#g2)" d="M10 14h28M18 14V9h12v5M14 14l2 26h16l2-26M21 21v12M27 21v12"/></svg><h3>진짜로 지웁니다</h3><p>개인정보 영역 삭제는 덮어 가리는 게 아니라 PDF에서 실제로 없앱니다.</p></div>
+        <div class="point reveal"><svg class="ico sm" viewBox="0 0 48 48" aria-hidden="true"><path stroke="url(#g1)" d="M38 24a14 14 0 1 1-4.1-9.9M38 8v8h-8"/><path stroke="url(#g1)" d="m18 24 4 4 8-8"/></svg><h3>확인된 업데이트만</h3><p>자동 업데이트는 Air PDF 서명을 확인한 파일만 설치합니다.</p></div>
+      </div>
+      <figure class="dark-visual reveal"><img src="shot-dark.jpg" alt="어두운 테마의 Air PDF 보기 화면" loading="lazy" width="2560" height="1600"></figure>
+    </div>
+  </section>
+
+  <!-- 새로운 소식 -->
   <section id="news" class="sec alt">
     <div class="wrap narrow">
-      <div class="sec-head">
-        <h2>업데이트 소식</h2>
-        <a class="feed" href="feed.xml" title="새 소식을 피드 리더로 받아 보기">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19h.01M5 12a7 7 0 0 1 7 7M5 5a14 14 0 0 1 14 14"/></svg>구독(RSS)
-        </a>
-      </div>
-      <p class="hint">설치판은 켤 때 새 버전을 알려 주고, 업데이트 전에 ‘바뀐 점’을 보여 줍니다. 웹판은 들어올 때마다 최신입니다.</p>
+      <h2 class="title reveal">새로운 소식.</h2>
+      <p class="lead reveal">설치판은 업데이트 전에 바뀐 점을 보여 주고, 웹판은 들어올 때마다 최신입니다. <a class="more" href="feed.xml">RSS로 구독 <span aria-hidden="true">›</span></a></p>
       {{NEWS}}
     </div>
   </section>
 
+  <!-- 다운로드 -->
   <section id="download" class="sec">
-    <div class="wrap narrow">
-      <h2>다운로드</h2>
+    <div class="wrap">
+      <h2 class="title center reveal">지금 바로 시작하세요.</h2>
       <div class="dl">
-        <div class="dl-row">
-          <div>
-            <h3>Windows 10 / 11</h3>
-            <p>버전 {{VERSION}} · {{SIZE}} · 한 번 설치하면 자동으로 업데이트됩니다.</p>
-          </div>
-          <a class="btn primary" href="{{DOWNLOAD}}" data-dl>설치 파일 받기</a>
+        <div class="dl-card reveal">
+          <svg class="ico" viewBox="0 0 48 48" aria-hidden="true"><path stroke="url(#g1)" d="M7 11l15-2v14H7zM26 8.5 41 6v17H26zM7 26h15v14L7 38zM26 26h15v17l-15-2.5z"/></svg>
+          <h3>Windows</h3>
+          <p>Windows 10 / 11 · {{SIZE}}<br>한 번 설치하면 자동으로 최신 버전.</p>
+          <a class="pill" href="{{DOWNLOAD}}" data-dl>무료 다운로드</a>
+          <p class="fine">버전 {{VERSION}}</p>
         </div>
-        <div class="dl-row">
-          <div>
-            <h3>웹 (macOS · Linux · 태블릿 등)</h3>
-            <p>설치 없이 브라우저에서 바로 씁니다. 파일은 브라우저 안에서만 처리됩니다.</p>
-          </div>
-          <a class="btn" href="app/">웹에서 열기</a>
+        <div class="dl-card reveal">
+          <svg class="ico" viewBox="0 0 48 48" aria-hidden="true"><circle stroke="url(#g3)" cx="24" cy="24" r="17"/><path stroke="url(#g3)" d="M7 24h34M24 7c5 4.7 7.5 10.3 7.5 17S29 36.3 24 41c-5-4.7-7.5-10.3-7.5-17S19 11.7 24 7Z"/></svg>
+          <h3>웹</h3>
+          <p>macOS · Linux · 태블릿 어디서나<br>설치 없이 브라우저에서.</p>
+          <a class="pill ghost" href="app/">웹에서 열기</a>
+          <p class="fine">항상 최신</p>
         </div>
       </div>
-      <details class="note">
+      <details class="qa narrowbox reveal">
         <summary>설치할 때 “Windows의 PC 보호” 창이 뜨면?</summary>
-        <p>아직 마이크로소프트 코드 서명 인증서가 없는 새 프로그램이라 처음 한 번 뜨는 안내입니다. <b>추가 정보 → 실행</b>을 누르면 설치됩니다. 자동 업데이트 파일은 Air PDF 서명을 확인한 뒤에만 설치합니다.</p>
+        <p>아직 마이크로소프트 코드 서명 인증서가 없는 새 프로그램이라 처음 한 번 뜨는 안내입니다. <b>추가 정보 → 실행</b>을 누르면 설치됩니다.</p>
       </details>
     </div>
   </section>
-
 {{DONATE}}
+  <!-- 자주 묻는 질문 -->
   <section class="sec alt">
     <div class="wrap narrow">
-      <h2>자주 묻는 질문</h2>
-      <details class="note"><summary>정말 무료인가요?</summary><p>네, 무료입니다. 광고도 회원 가입도 없습니다.{{DONATE_FAQ}}</p></details>
-      <details class="note"><summary>내 파일이 어딘가로 올라가나요?</summary><p>아니요. 설치판과 웹판 모두 PDF를 내 컴퓨터(브라우저) 안에서만 처리합니다. 웹판도 프로그램 파일만 내려받을 뿐 문서는 서버로 보내지 않습니다.</p></details>
-      <details class="note"><summary>웹판과 설치판은 무엇이 다른가요?</summary><p>편집 기능은 같습니다. 설치판은 탐색기에서 PDF를 바로 열기, 여러 창·탭, Air PDF 프린터, 자동 업데이트처럼 컴퓨터와 맞닿은 기능이 더 있습니다.</p></details>
+      <h2 class="title reveal">자주 묻는 질문.</h2>
+      <details class="qa reveal"><summary>정말 무료인가요?</summary><p>네, 무료입니다. 광고도 회원 가입도 없습니다.{{DONATE_FAQ}}</p></details>
+      <details class="qa reveal"><summary>내 파일이 어딘가로 올라가나요?</summary><p>아니요. 설치판과 웹판 모두 PDF를 내 컴퓨터(브라우저) 안에서만 처리합니다. 웹판도 프로그램 파일만 내려받을 뿐 문서는 서버로 보내지 않습니다.</p></details>
+      <details class="qa reveal"><summary>웹판과 설치판은 무엇이 다른가요?</summary><p>편집 기능은 같습니다. 설치판은 탐색기에서 PDF를 바로 열기, 여러 창·탭, Air PDF 프린터, 자동 업데이트처럼 컴퓨터와 맞닿은 기능이 더 있습니다.</p></details>
     </div>
   </section>
 </main>
@@ -119,8 +196,9 @@
 <footer class="foot">
   <div class="wrap foot-in">
     <span>Air PDF {{VERSION}} · PDFium 엔진 · MIT 라이선스</span>
-    <a href="https://github.com/Geek-ohmtech/air-pdf">GitHub</a>
+    <span class="foot-links"><a href="feed.xml">RSS</a><a href="https://github.com/Geek-ohmtech/air-pdf">GitHub</a></span>
   </div>
 </footer>
+<script src="site.js" defer></script>
 </body>
 </html>

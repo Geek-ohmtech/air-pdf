@@ -22,9 +22,9 @@ const hasDonate = donate.links?.length > 0;
 const donateSec = hasDonate ? `
   <section id="donate" class="sec">
     <div class="wrap narrow donate">
-      <h2>♥ 후원하기</h2>
-      <p class="hint">${esc(donate.message)}</p>
-      <div class="cta">${donate.links.map((l, i) => `<a class="btn${i ? '' : ' primary'}" href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label)}</a>`).join('')}</div>
+      <h2 class="title center">♥ 후원하기</h2>
+      <p class="lead">${esc(donate.message)}</p>
+      <div class="cta">${donate.links.map((l, i) => `<a class="pill${i ? ' ghost' : ''}" href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label)}</a>`).join('')}</div>
     </div>
   </section>` : '';
 
@@ -56,8 +56,8 @@ html = html
   .replace('{{DONATE_NAV}}', hasDonate ? '      <a href="#donate">후원</a>\n' : '')
   .replace('{{DONATE_FAQ}}', hasDonate ? ' 도움이 되었다면 <a href="#donate">후원</a>으로 응원해 주세요.' : '');
 fs.writeFileSync(path.join(out, 'index.html'), html);
-fs.copyFileSync('site/site.css', path.join(out, 'site.css'));
-for (const f of ['shot.jpg']) if (fs.existsSync(path.join('site', f))) fs.copyFileSync(path.join('site', f), path.join(out, f));
+for (const f of ['site.css', 'site.js']) fs.copyFileSync(path.join('site', f), path.join(out, f));
+for (const f of ['shot.jpg', 'shot-dark.jpg', 'shot-pages.jpg', 'shot-edit.jpg']) if (fs.existsSync(path.join('site', f))) fs.copyFileSync(path.join('site', f), path.join(out, f));
 for (const f of ['logo.png', 'logo-dark.png', 'icon.png']) fs.copyFileSync(path.join('public', f), path.join(out, f));
 // 업데이트 소식 피드 (Atom)
 const feed = `<?xml version="1.0" encoding="utf-8"?>
