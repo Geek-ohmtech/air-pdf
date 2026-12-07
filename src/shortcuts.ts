@@ -1,7 +1,7 @@
 /**
  * 단축키: 모든 기능을 "동작" 목록으로 두고 키를 붙인다. 사용자가 F1 창에서 바꿀 수 있고, 바꾼 값은 저장된다.
  */
-import { dialog, h, toast } from './ui/dom.ts';
+import { dialog, h, keyText, toast } from './ui/dom.ts';
 
 export interface Action {
   id: string; label: string; group: string;
@@ -31,7 +31,7 @@ export function comboOf(e: KeyboardEvent): string | null {
   parts.push(key);
   return parts.join('+');
 }
-const pretty = (c: string) => c.replace('ArrowRight', '→').replace('ArrowLeft', '←').replace('ArrowUp', '↑').replace('ArrowDown', '↓').replace('Equal', '=').replace(/^=$/, '=').replace('Ctrl+=', 'Ctrl+=');
+const pretty = (c: string) => keyText(c).replace('ArrowRight', '→').replace('ArrowLeft', '←').replace('ArrowUp', '↑').replace('ArrowDown', '↓').replace('Equal', '=').replace(/^=$/, '=').replace('Ctrl+=', 'Ctrl+=');
 
 export class Shortcuts {
   actions: Action[] = [];

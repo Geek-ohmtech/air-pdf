@@ -6,6 +6,8 @@ export interface Batch { mode: BatchMode | null; files: OpenedFile[] }
 export interface UpdateInfo { version: string; notes: string; install(progress: (done: number, total: number) => void): Promise<void> }
 export interface Platform {
   kind: 'web' | 'desktop';
+  /** 설치판이 도는 운영체제 */
+  os?: 'windows' | 'mac' | 'linux';
   pickPdfs(multiple?: boolean): Promise<OpenedFile[]>;
   /** 원래 자리에 덮어쓰기. 할 수 없으면 false (→ 다른 이름으로 저장) */
   saveInPlace(file: SavedTarget, bytes: Uint8Array): Promise<boolean>;

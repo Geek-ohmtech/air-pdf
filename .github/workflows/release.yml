@@ -1,5 +1,8 @@
-# 설치 파일 만들기: 태그(v*)를 올리거나 Actions 탭에서 직접 실행
-# Windows: .exe(NSIS) + .msi / macOS: .dmg (서명 없음) / Linux: .deb .AppImage
+# 설치 파일 만들기
+#  - 태그(v1.2.3)를 올리면: 세 운영체제를 빌드 → GitHub Release(v1.2.3)에 올림 → release/latest.json·Windows 설치 파일을
+#    main에 커밋(자동 업데이트가 이것을 읽음) → 홈페이지 다시 배포. 사람이 할 일은 버전 올리고 태그 올리기뿐.
+#  - Actions 탭에서 직접 실행하면: 빌드만 해서 결과를 Artifacts로 남긴다(배포 안 함). 시험용
+# Windows: .exe(NSIS) / macOS: .dmg (Apple 칩·Intel 한 파일, ad-hoc 서명) / Linux: .AppImage .deb
 name: 설치 파일 빌드
 
 on:
@@ -70,12 +73,22 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
-          includeUpdaterJson: true
-          updaterJsonPreferNsis: true
-          tagName: ${{ github.event_name == 'push' && github.ref_name || '' }}
-          releaseName: ${{ github.event_name == 'push' && format('Air PDF {0}', github.ref_name) || '' }}
-          releaseDraft: true
-          args: ${{ matrix.args }}
+          # Release는 아래 publish가 고정 이름으로 직접 만든다
+          args: ${{ matrix.args }} ${{ startsWith(matrix.os, 'ubuntu') && '--bundles appimage,deb' || startsWith(matrix.os, 'macos') && '--bundles app,dmg' || '--bundles nsis' }}
+      # 시험 빌드(직접 실행)일 때만: Mac 앱을 실제로 띄워 화면을 찍고 서명·CPU 종류를 확인한다
+      - name: Mac 실행 확인
+        if: ${{ matrix.enabled && github.event_name == 'workflow_dispatch' && startsWith(matrix.os, 'macos') }}
+        run: |
+          APP=$(ls -d src-tauri/target/universal-apple-darwin/release/bundle/macos/*.app | head -1)
+          lipo -archs "$APP/Contents/MacOS/air-pdf"
+          codesign -dv "$APP" 2>&1 | grep -E "Signature|Identifier|Format"
+          "$APP/Contents/MacOS/air-pdf" "$PWD/tests/fixtures/sample.pdf" &
+          sleep 20
+          mkdir -p check && screencapture -x check/mac-run.png
+          kill %1 || true
+      - uses: actions/upload-artifact@v4
+        if: ${{ matrix.enabled && github.event_name == 'workflow_dispatch' && startsWith(matrix.os, 'macos') }}
+        with: { name: check-macos, path: check }
       - uses: actions/upload-artifact@v4
         if: ${{ matrix.enabled }}
         with:
@@ -83,11 +96,53 @@ jobs:
           path: |
             src-tauri/target/**/release/bundle/nsis/*.exe
             src-tauri/target/**/release/bundle/nsis/*.sig
-            src-tauri/target/**/release/bundle/msi/*.msi
             src-tauri/target/**/release/bundle/dmg/*.dmg
+            src-tauri/target/**/release/bundle/macos/*.app.tar.gz
+            src-tauri/target/**/release/bundle/macos/*.app.tar.gz.sig
             src-tauri/target/**/release/bundle/deb/*.deb
+            src-tauri/target/**/release/bundle/deb/*.deb.sig
             src-tauri/target/**/release/bundle/appimage/*.AppImage
+            src-tauri/target/**/release/bundle/appimage/*.AppImage.sig
           if-no-files-found: ignore
+
+  # 태그일 때만: 세 운영체제가 모두 성공해야 배포한다
+  publish:
+    needs: build
+    if: github.event_name == 'push'
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+      actions: write
+    concurrency: publish
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: main }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: 태그와 버전이 같은지
+        run: |
+          V=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          [ "v$V" = "$TAG" ] || { echo "태그 $TAG 와 main의 버전 $V 가 다릅니다"; exit 1; }
+      - uses: actions/download-artifact@v4
+        with: { path: artifacts, pattern: 'air-pdf-*-*' }
+      - run: node scripts/make-latest.mjs --from artifacts
+      - name: GitHub Release 만들기
+        run: |
+          gh release delete "$TAG" --yes 2>/dev/null || true
+          gh release create "$TAG" release-assets/* --verify-tag --latest \
+            --title "Air PDF ${TAG#v}" --notes-file release-notes.md
+      - name: 자동 업데이트 안내를 main에 커밋
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add release
+          git commit -m "release: ${TAG#v} 설치 파일과 자동 업데이트 안내 (Windows·macOS·Linux)"
+          for i in 1 2 3; do git pull --rebase -q origin main && git push origin HEAD:main && break; sleep 5; done
+      - name: 홈페이지 다시 배포 (버전·내려받기 링크)
+        run: gh workflow run pages.yml --ref main
 
   web:
     needs: test

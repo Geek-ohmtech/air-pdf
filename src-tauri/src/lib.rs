@@ -125,15 +125,21 @@ fn send_transfer(app: tauri::AppHandle, label: String, id: u64) -> Result<(), St
 async fn new_window(app: tauri::AppHandle, id: u64, x: f64, y: f64, w: f64, h: f64) -> Result<(), String> {
     static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
     let label = format!("doc-{}", N.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
-    WebviewWindowBuilder::new(&app, label, WebviewUrl::App("index.html".into()))
+    let b = WebviewWindowBuilder::new(&app, label, WebviewUrl::App("index.html".into()))
         .initialization_script(&format!("window.__AIRPDF_TRANSFER__ = {id};"))
         .title("Air PDF")
         .inner_size(w.max(640.0), h.max(480.0))
         .min_inner_size(520.0, 400.0)
-        .position(x, y)
-        .decorations(false)
-        .shadow(true)
-        .build()
+        .position(x, y);
+    // macOS: 운영체제 신호등 단추를 도구줄 위에 얹는다 (tauri.macos.conf.json과 같게)
+    #[cfg(target_os = "macos")]
+    let b = b
+        .title_bar_style(tauri::TitleBarStyle::Overlay)
+        .hidden_title(true)
+        .traffic_light_position(tauri::LogicalPosition::new(14.0, 22.0));
+    #[cfg(not(target_os = "macos"))]
+    let b = b.decorations(false).shadow(true);
+    b.build()
         .map_err(|e| e.to_string())?;
     Ok(())
 }
@@ -466,9 +472,19 @@ async fn printer_set(on: bool) -> Result<bool, String> {
 fn default_app_status() -> Option<bool> {
     #[cfg(windows)]
     return Some(winassoc::is_default());
-    #[cfg(not(windows))]
+    #[cfg(target_os = "linux")]
+    return std::process::Command::new("xdg-mime")
+        .args(["query", "default", "application/pdf"])
+        .output()
+        .ok()
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim() == LINUX_DESKTOP);
+    #[cfg(not(any(windows, target_os = "linux")))]
     None
 }
+
+/// deb·rpm이 까는 바로 가기 파일 이름 (productName.desktop)
+#[cfg(target_os = "linux")]
+const LINUX_DESKTOP: &str = "AirPDF.desktop";
 
 /// Windows 10/11은 앱이 직접 바꿀 수 없어서, 등록한 뒤 "기본 앱" 설정 화면을 Air PDF 쪽으로 연다
 #[tauri::command]
@@ -489,7 +505,7 @@ fn make_default_app() -> Result<(), String> {
     #[cfg(target_os = "linux")]
     {
         let ok = std::process::Command::new("xdg-mime")
-            .args(["default", "air-pdf.desktop", "application/pdf"])
+            .args(["default", LINUX_DESKTOP, "application/pdf"])
             .status()
             .map(|s| s.success())
             .unwrap_or(false);
@@ -547,9 +563,38 @@ pub fn run_setup_task() -> bool {
     }
 }
 
+/// macOS 메뉴 막대. 기본 메뉴의 "끝내기"(⌘Q)는 저장 안 한 문서를 묻지 않고 꺼 버리므로,
+/// 창마다 닫기를 요청해 화면 쪽 확인을 거치게 한다. 편집 메뉴가 있어야 입력칸에서 ⌘C/⌘V가 된다.
+#[cfg(target_os = "macos")]
+fn mac_menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
+    use tauri::menu::{Menu, MenuItem, PredefinedMenuItem as P, Submenu};
+    let sep = || P::separator(app);
+    let quit = MenuItem::with_id(app, "quit", "Air PDF 끝내기", true, Some("CmdOrCtrl+Q"))?;
+    let app_menu = Submenu::with_items(app, "Air PDF", true, &[
+        &P::about(app, Some("Air PDF에 관하여"), None)?, &sep()?,
+        &P::services(app, None)?, &sep()?,
+        &P::hide(app, None)?, &P::hide_others(app, None)?, &P::show_all(app, None)?, &sep()?,
+        &quit,
+    ])?;
+    let edit = Submenu::with_items(app, "편집", true, &[
+        &P::cut(app, None)?, &P::copy(app, None)?, &P::paste(app, None)?, &P::select_all(app, None)?,
+    ])?;
+    let win = Submenu::with_items(app, "윈도우", true, &[
+        &P::minimize(app, None)?, &P::maximize(app, None)?, &sep()?, &P::fullscreen(app, None)?,
+    ])?;
+    Menu::with_items(app, &[&app_menu, &edit, &win])
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let app = tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(target_os = "macos")]
+    let builder = builder.menu(mac_menu).on_menu_event(|app, e| {
+        if e.id().0 == "quit" {
+            for w in app.webview_windows().values() { let _ = w.close(); }
+        }
+    });
+    let app = builder
         // 이미 켜져 있으면 새 창을 띄우지 않고 그 창에 탭으로 연다.
         // 탐색기에서 여러 파일을 골라 메뉴를 누르면 파일마다 실행되므로, 화면 쪽에서 잠깐 모아서 한 번에 처리한다.
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {

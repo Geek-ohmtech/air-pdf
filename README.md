@@ -6,7 +6,7 @@
 > **문서는 가볍게, 작업은 자유롭게**
 
 빠르게 열리는 PDF **뷰어**와, 필요할 때만 켜는 **편집기**를 하나로 묶은 프로그램입니다.
-같은 코드로 **웹**과 **Windows** 설치판을 만듭니다 (macOS·Linux는 추후).
+같은 코드로 **웹**과 **Windows · macOS · Linux** 설치판을 만듭니다.
 
 - 엔진: **PDFium** (크롬이 쓰는 PDF 엔진)을 WebAssembly로 돌립니다. 모든 처리는 내 컴퓨터 안에서 하고, 파일을 서버로 보내지 않습니다.
 - 데스크톱: **Tauri 2**. Electron과 달리 브라우저를 통째로 싣지 않고 운영체제의 WebView2를 써서 가볍습니다.
@@ -17,11 +17,12 @@
 |---|---|
 | Windows 10/11 | **[Air PDF 설치 파일 받기](https://raw.githubusercontent.com/Geek-ohmtech/air-pdf/main/release/AirPDF-setup.exe)** — 누르면 바로 받아집니다. 이 링크는 항상 최신 버전입니다 |
 | 웹 | **[설치 없이 웹에서 쓰기](https://geek-ohmtech.github.io/air-pdf/app/)** · 홈페이지: <https://geek-ohmtech.github.io/air-pdf/> (업데이트 소식·다운로드) |
-| macOS · Linux | 추후 지원 |
+| macOS 11+ (Apple 칩·Intel) | **[AirPDF-mac.dmg](https://github.com/Geek-ohmtech/air-pdf/releases/latest/download/AirPDF-mac.dmg)** — 열어서 응용 프로그램 폴더로 끌어 넣기. 처음 열 때 “확인할 수 없음”이 뜨면 시스템 설정 → 개인정보 보호 및 보안 → **그래도 열기** |
+| Linux x86_64 | **[AirPDF-linux.AppImage](https://github.com/Geek-ohmtech/air-pdf/releases/latest/download/AirPDF-linux.AppImage)** (`chmod +x` 후 실행) 또는 **[AirPDF-linux.deb](https://github.com/Geek-ohmtech/air-pdf/releases/latest/download/AirPDF-linux.deb)** (`sudo apt install ./AirPDF-linux.deb`) — Ubuntu 22.04+, Debian 12+ |
 
 한 번 설치하면 다음부터는 **자동 업데이트**됩니다: 켤 때 새 버전을 확인하고, 오른쪽 아래 “지금 업데이트”를 누르면 받아서 다시 시작합니다(메뉴 ⋯ → 업데이트 확인). 업데이트 파일은 서명을 확인한 뒤에만 설치합니다.
 
-> 자동 업데이트는 저장소가 **공개(Public)**일 때 동작합니다. 앱은 먼저 저장소의 [`release/latest.json`](release/latest.json)을, 없으면 GitHub Releases의 `latest.json`을 확인합니다. 새 버전을 내보낼 때는 `src/changelog.json` 맨 위에 바뀐 점을 적고, 서명 키로 빌드한 뒤 `node scripts/make-latest.mjs`를 실행하면 이 파일과 설치 파일(버전 이름 + 고정 이름 `AirPDF-setup.exe`)이 만들어집니다.
+> 자동 업데이트는 저장소가 **공개(Public)**일 때 동작합니다. 앱은 먼저 저장소의 [`release/latest.json`](release/latest.json)을, 없으면 GitHub Releases의 `latest.json`을 확인합니다. 새 버전을 내보내는 법은 아래 [설치 파일을 GitHub에서 자동으로 만들기](#설치-파일을-github에서-자동으로-만들기)를 보세요. 설치판 세 가지 모두 자동 업데이트됩니다 (Linux는 AppImage·deb 각각 자기 형식으로).
 
 설치 파일은 코드 서명이 되어 있지 않아 Windows에서 처음 실행할 때 “Windows의 PC 보호” 창이 뜹니다. **추가 정보 → 실행**을 누르면 설치됩니다.
 
@@ -106,7 +107,9 @@
 
 **Windows 탐색기 메뉴** (설치판): PDF를 여러 개 골라 오른쪽 단추 → **Air PDF** → 열기 / **PDF 합치기** / **PDF 나누기** / **PDF → 이미지**, 그림 파일은 **이미지 → PDF**. Windows 11은 “더 많은 옵션 표시” 안에 있습니다
 
-**기본 PDF 프로그램**: 메뉴 ⋯ → “기본 PDF 프로그램으로 지정”. Windows 설정의 기본 앱 화면이 Air PDF 쪽으로 열리고, `.pdf`에서 Air PDF를 고르면 됩니다
+**기본 PDF 프로그램**: 메뉴 ⋯ → “기본 PDF 프로그램으로 지정”. Windows는 설정의 기본 앱 화면이 Air PDF 쪽으로 열리고 `.pdf`에서 Air PDF를 고르면 됩니다. Linux(deb)는 바로 지정되고, macOS는 Finder에서 PDF 정보 가져오기 → 다음으로 열기 → 모두 변경
+
+**macOS**: 창 왼쪽 위의 신호등 단추와 메뉴 막대를 그대로 씁니다. 단축키는 `Ctrl` 대신 `⌘`이고 화면의 안내도 ⌘로 보입니다. `⌘Q`는 저장하지 않은 문서가 있으면 먼저 묻습니다
 
 **도구**
 - **PDF 용량 줄이기**: 사진·스캔 그림만 해상도를 낮춰 다시 저장합니다. 정도로 고르거나(화면용 96dpi / 보통 150dpi / 인쇄용 220dpi), **목표 용량**(예: 20MB 이하)을 정하면 그에 맞춰 해상도를 자동으로 낮춥니다. 글자와 선은 그대로입니다. 지금 문서는 건드리지 않고 줄인 사본을 만들어 저장하거나 새 탭으로 엽니다. 그림이 많은 큰 스캔본(수십 쪽)도 한 쪽씩 처리해 메모리 걱정 없이 줄입니다.
@@ -147,7 +150,7 @@ npm run build
 npm run desktop:dev
 ```
 
-내 컴퓨터용 설치 파일 만들기 (Windows에서 실행하면 `.exe`, `.msi`가 `src-tauri/target/release/bundle/`에 생깁니다):
+내 컴퓨터용 설치 파일 만들기 (Windows는 `.exe`, macOS는 `.dmg`, Linux는 `.AppImage`·`.deb`가 `src-tauri/target/release/bundle/`에 생깁니다):
 
 ```bash
 npm run desktop:build
@@ -157,13 +160,24 @@ npm run desktop:build
 
 `npm run site`는 웹판을 빌드하고 `_site/`에 홈페이지(`site/`의 틀 + `src/changelog.json`의 업데이트 소식 + 피드 `feed.xml`)와 웹판(`app/`)을 모읍니다. 정적 파일뿐이라 어떤 웹 서버에도 올릴 수 있습니다. GitHub에서는 `.github/workflows/pages.yml`이 `main`에 올릴 때마다 GitHub Pages로 배포합니다 (저장소 **Settings → Pages → Source**를 **GitHub Actions**로 한 번 바꿔 두세요).
 
-### Windows 설치 파일을 GitHub에서 자동으로 만들기
+### 설치 파일을 GitHub에서 자동으로 만들기
 
-이 폴더를 GitHub 저장소로 올리면 `.github/workflows/release.yml`이 Windows용 설치 파일을 만듭니다.
+새 버전 내보내기는 세 단계입니다. 나머지는 `.github/workflows/release.yml`이 합니다.
 
-1. 저장소의 **Actions → 설치 파일 빌드 → Run workflow**를 누릅니다 (`all`을 넣으면 macOS·Linux도 함께).
-2. 끝나면 실행 기록 아래 **Artifacts**에서 `air-pdf-windows-latest`를 받습니다.
-3. `v0.4.0`처럼 태그를 올리면 같은 파일과 자동 업데이트용 `latest.json`이 GitHub Release 초안에 붙습니다. 초안을 **Publish**해야 사용자 앱이 업데이트를 받습니다.
+1. `src/changelog.json` 맨 위에 바뀐 점을 적고, `package.json`·`src-tauri/tauri.conf.json`·`src-tauri/Cargo.toml`의 버전을 올려 `main`에 올립니다.
+2. 같은 버전의 태그를 올립니다.
+
+```bash
+git tag v0.9.16
+```
+
+```bash
+git push origin v0.9.16
+```
+
+3. 워크플로가 Windows·macOS·Linux 설치 파일을 빌드해 **GitHub Release**(고정 이름 `AirPDF-setup.exe`, `AirPDF-mac.dmg`, `AirPDF-linux.AppImage`, `AirPDF-linux.deb`)에 올리고, 자동 업데이트 안내 `release/latest.json`과 Windows 설치 파일을 `main`에 커밋한 뒤 홈페이지를 다시 배포합니다. 세 운영체제가 모두 성공해야 배포됩니다.
+
+시험 삼아 빌드만 하려면 **Actions → 설치 파일 빌드 → Run workflow**(`all`을 넣으면 세 운영체제)를 누르고 **Artifacts**에서 받습니다. 이때는 배포하지 않습니다.
 
 자동 업데이트 파일 서명에는 비밀 키가 필요합니다. 저장소 **Settings → Secrets and variables → Actions → New repository secret**에서 이름 `TAURI_SIGNING_PRIVATE_KEY`, 값에 키 파일(`airpdf.key`)을 메모장으로 열어 전체 내용을 붙여 넣으세요. 키에 암호를 걸지 않았으므로 암호용 비밀 값은 넣지 않아도 됩니다. 공개 키는 `src-tauri/tauri.conf.json`의 `plugins.updater.pubkey`에 있습니다. **비밀 키는 저장소에 올리면 안 되고, 잃어버리면 기존 사용자에게 업데이트를 보낼 수 없습니다.** 자동 업데이트는 저장소가 **공개(Public)**여야 동작합니다.
 
@@ -183,7 +197,13 @@ sudo apt install mingw-w64 nsis
 npx tauri build --target x86_64-pc-windows-gnu --bundles nsis
 ```
 
-macOS용 `.dmg`는 서명하지 않은 상태라 처음 열 때 “확인되지 않은 개발자” 경고가 납니다. 배포하려면 Apple 개발자 인증서로 서명하세요.
+macOS 앱은 ad-hoc 서명만 되어 있어(Apple 공증 없음) 처음 열 때 “확인할 수 없음” 창이 뜹니다. 시스템 설정 → 개인정보 보호 및 보안 → **그래도 열기**를 한 번 누르면 됩니다. 경고 없이 배포하려면 Apple 개발자 프로그램(연 $99)에 가입해 인증서와 공증 정보를 저장소 Secrets(`APPLE_CERTIFICATE` 등)에 넣으면 됩니다.
+
+Linux 설치 파일은 Linux에서 바로 만들 수 있습니다 (`libwebkit2gtk-4.1-dev` 등 필요, 워크플로의 “Linux 빌드 도구” 참고):
+
+```bash
+npx tauri build --bundles appimage,deb
+```
 
 ## 시험
 

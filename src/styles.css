@@ -634,6 +634,8 @@ body.drop-in-thumbs .dropzone { display: none; }
 .win-title { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 500; color: var(--ink); opacity: .82; padding: 0 8px; user-select: none; }
 .win-title.dirty::before { content: "●"; color: var(--edit); margin-right: 5px; font-size: 10px; vertical-align: 1px; }
 .titlebar { user-select: none; -webkit-user-select: none; }
+.mac-lights .titlebar { padding-left: 76px; }
+.mac-lights .fs .titlebar { padding-left: 0; }
 .win-ctl { display: flex; flex: none; margin-left: 4px; border-left: 1px solid var(--line); }
 .wc { width: 46px; height: 100%; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 0; background: none; color: var(--ink); }
 .wc:hover { background: color-mix(in srgb, var(--ink) 9%, transparent); }

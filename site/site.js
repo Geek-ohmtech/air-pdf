@@ -1,5 +1,13 @@
 // 스크롤하면 부드럽게 나타나기 + 상단 띠 그림자
 (() => {
+  // 첫 화면 내려받기 단추: Mac·Linux로 들어오면 그 운영체제 파일로
+  const cta = document.querySelector('[data-os-cta]');
+  const ua = navigator.userAgent, mobile = /iPhone|iPad|Android/.test(ua);
+  const os = mobile ? '' : /Mac/.test(ua) ? 'mac' : /Linux|X11/.test(ua) && !/Android/.test(ua) ? 'linux' : '';
+  if (cta && os && cta.dataset[os]) {
+    cta.href = cta.dataset[os];
+    cta.textContent = (os === 'mac' ? 'macOS' : 'Linux') + '용 무료 다운로드';
+  }
   const els = document.querySelectorAll('.reveal');
   if (!('IntersectionObserver' in window)) { els.forEach(e => e.classList.add('in')); return; }
   const io = new IntersectionObserver(entries => {

@@ -1,4 +1,10 @@
 /** 작은 DOM 도우미, 아이콘, 알림, 대화상자 */
+/** Mac(설치판·브라우저 모두): 단축키 글자를 ⌘ ⌥ ⇧ 로 보여 준다. 키 처리는 이미 ⌘를 Ctrl로 받는다 */
+export const IS_MAC = typeof navigator !== 'undefined' && /Mac/.test(navigator.platform || navigator.userAgent) && !/iPhone|iPad/.test(navigator.userAgent);
+export const keyText = (s: string) => !IS_MAC || !s.includes('+') ? s
+  : s.replace(/\bCtrl\+/g, '⌘').replace(/\bAlt\+/g, '⌥').replace(/\bShift\+/g, '⇧').replace(/\bCtrl·/g, '⌘·').replace(/([⌘⌥⇧])\+/g, '$1');
+const LABEL_ATTRS = new Set(['title', 'aria-label', 'placeholder']);
+
 export function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, any> = {}, ...kids: (Node | string | null | undefined | false)[]): HTMLElementTagNameMap[K] {
   const el = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
@@ -8,9 +14,9 @@ export function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<s
     else if (k === 'style' && typeof v === 'object') Object.assign(el.style, v);
     else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2), v);
     else if (k === 'dataset') Object.assign(el.dataset, v);
-    else el.setAttribute(k, v === true ? '' : String(v));
+    else el.setAttribute(k, v === true ? '' : LABEL_ATTRS.has(k) ? keyText(String(v)) : String(v));
   }
-  for (const c of kids) if (c !== null && c !== undefined && c !== false) el.append(c);
+  for (const c of kids) if (c !== null && c !== undefined && c !== false) el.append(typeof c === 'string' ? keyText(c) : c);
   return el;
 }
 export const $ = <T extends Element = HTMLElement>(sel: string, root: ParentNode = document) => root.querySelector(sel) as T;
@@ -138,7 +144,7 @@ let toastT = 0;
 export function toast(msg: string, ms = 2800, action?: { label: string; run: () => void }) {
   let t = document.getElementById('toast');
   if (!t) { t = h('div', { id: 'toast', class: 'toast', role: 'status', 'aria-live': 'polite' }); document.body.append(t); }
-  t.textContent = msg; t.classList.add('show');
+  t.textContent = keyText(msg); t.classList.add('show');
   if (action) { t.append(h('button', { class: 'toast-act', type: 'button', onclick: () => { t!.classList.remove('show'); action.run(); } }, action.label)); ms = Math.max(ms, 6000); }
   clearTimeout(toastT); toastT = window.setTimeout(() => t!.classList.remove('show'), ms);
 }

@@ -3,7 +3,7 @@
  * 선택한 페이지는 페이지 목록(sidebar.selected)과 같은 것을 써서, 편집기의 페이지 작업이 그대로 동작한다.
  */
 import type { App } from '../app.ts';
-import { h, icon, menu, toast } from '../ui/dom.ts';
+import { h, icon, keyText, menu, toast } from '../ui/dom.ts';
 
 const SIZE_KEY = 'airpdf.orgSize';
 
@@ -104,7 +104,7 @@ export class Organizer {
   }
   private status() {
     const n = this.app.view.pages.length, k = this.app.view.pages.filter(p => this.sel.has(p.key)).length;
-    this.info.textContent = k ? `${n}페이지 중 ${k}페이지 선택` : `${n}페이지 · 끌어서 순서 변경, Ctrl·Shift+클릭으로 여러 페이지 선택`;
+    this.info.textContent = keyText(k ? `${n}페이지 중 ${k}페이지 선택` : `${n}페이지 · 끌어서 순서 변경, Ctrl·Shift+클릭으로 여러 페이지 선택`);
   }
   private paintSel() {
     this.grid.querySelectorAll('.org-card').forEach(c => { const on = this.sel.has(+(c as HTMLElement).dataset.key!); c.classList.toggle('picked', on); c.setAttribute('aria-selected', String(on)); });
@@ -175,7 +175,7 @@ export class Organizer {
     g.addEventListener('click', e => {
       if (skip) return;
       const card = (e.target as HTMLElement).closest('.org-card') as HTMLElement | null;
-      if (!card) { if (!e.ctrlKey && !e.shiftKey) { this.sel.clear(); this.paintSel(); } return; }
+      if (!card) { if (!e.ctrlKey && !e.metaKey && !e.shiftKey) { this.sel.clear(); this.paintSel(); } return; }
       const i = +card.dataset.i!, key = +card.dataset.key!;
       if (e.ctrlKey || e.metaKey) { this.sel.has(key) ? this.sel.delete(key) : this.sel.add(key); this.anchor = i; }
       else if (e.shiftKey && this.anchor >= 0) { const a = Math.min(this.anchor, this.app.view.pages.length - 1); this.sel.clear(); for (let k = Math.min(a, i); k <= Math.max(a, i); k++) this.sel.add(this.app.view.pages[k].key); }

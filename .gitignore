@@ -15,3 +15,5 @@ release/*.zip
 public/private/
 src-tauri/shell-bin/
 src-tauri/shellext/target/
+release-assets/
+release-notes.md

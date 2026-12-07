@@ -2,7 +2,7 @@
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "AirPDF",
   "mainBinaryName": "air-pdf",
-  "version": "0.9.15",
+  "version": "0.9.16",
   "identifier": "kr.airpdf.app",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -81,7 +81,14 @@
     },
     "linux": {
       "deb": {
-        "depends": []
+        "depends": [],
+        "desktopTemplate": "linux/air-pdf.desktop"
+      },
+      "rpm": {
+        "desktopTemplate": "linux/air-pdf.desktop"
+      },
+      "appimage": {
+        "bundleMediaFramework": false
       }
     },
     "createUpdaterArtifacts": true

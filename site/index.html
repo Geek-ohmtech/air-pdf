@@ -48,10 +48,10 @@
     <h1 class="reveal">문서는 가볍게.<br><span class="grad">작업은 자유롭게.</span></h1>
     <p class="sub reveal">보고, 고치고, 서명하고, 정리하는 무료 PDF 프로그램.</p>
     <div class="cta reveal">
-      <a class="pill" href="{{DOWNLOAD}}" data-dl>Windows용 무료 다운로드</a>
+      <a class="pill" href="{{DOWNLOAD}}" data-dl data-os-cta{{OS_CTA_DATA}}>Windows용 무료 다운로드</a>
       <a class="more" href="app/">설치 없이 웹에서 쓰기 <span aria-hidden="true">›</span></a>
     </div>
-    <p class="meta reveal">버전 {{VERSION}} · Windows 10/11 · {{SIZE}} · 자동 업데이트</p>
+    <p class="meta reveal">버전 {{VERSION}} · {{OSES}} · 자동 업데이트</p>
     <figure class="hero-visual reveal">
       <div class="glow" aria-hidden="true"></div>
       <img src="shot.jpg" alt="Air PDF로 계약서 제목을 고르는 편집 화면" width="2560" height="1600">
@@ -159,26 +159,7 @@
   <section id="download" class="sec">
     <div class="wrap">
       <h2 class="title center reveal">지금 바로 시작하세요.</h2>
-      <div class="dl">
-        <div class="dl-card reveal">
-          <svg class="ico" viewBox="0 0 48 48" aria-hidden="true"><path stroke="url(#g1)" d="M7 11l15-2v14H7zM26 8.5 41 6v17H26zM7 26h15v14L7 38zM26 26h15v17l-15-2.5z"/></svg>
-          <h3>Windows</h3>
-          <p>Windows 10 / 11 · {{SIZE}}<br>한 번 설치하면 자동으로 최신 버전.</p>
-          <a class="pill" href="{{DOWNLOAD}}" data-dl>무료 다운로드</a>
-          <p class="fine">버전 {{VERSION}}</p>
-        </div>
-        <div class="dl-card reveal">
-          <svg class="ico" viewBox="0 0 48 48" aria-hidden="true"><circle stroke="url(#g3)" cx="24" cy="24" r="17"/><path stroke="url(#g3)" d="M7 24h34M24 7c5 4.7 7.5 10.3 7.5 17S29 36.3 24 41c-5-4.7-7.5-10.3-7.5-17S19 11.7 24 7Z"/></svg>
-          <h3>웹</h3>
-          <p>macOS · Linux · 태블릿 어디서나<br>설치 없이 브라우저에서.</p>
-          <a class="pill ghost" href="app/">웹에서 열기</a>
-          <p class="fine">항상 최신</p>
-        </div>
-      </div>
-      <details class="qa narrowbox reveal">
-        <summary>설치할 때 “Windows의 PC 보호” 창이 뜨면?</summary>
-        <p>아직 마이크로소프트 코드 서명 인증서가 없는 새 프로그램이라 처음 한 번 뜨는 안내입니다. <b>추가 정보 → 실행</b>을 누르면 설치됩니다.</p>
-      </details>
+{{DL_CARDS}}
     </div>
   </section>
 {{DONATE}}
@@ -188,7 +169,7 @@
       <h2 class="title reveal">자주 묻는 질문.</h2>
       <details class="qa reveal"><summary>정말 무료인가요?</summary><p>네, 무료입니다. 광고도 회원 가입도 없습니다.{{DONATE_FAQ}}</p></details>
       <details class="qa reveal"><summary>내 파일이 어딘가로 올라가나요?</summary><p>아니요. 설치판과 웹판 모두 PDF를 내 컴퓨터(브라우저) 안에서만 처리합니다. 웹판도 프로그램 파일만 내려받을 뿐 문서는 서버로 보내지 않습니다.</p></details>
-      <details class="qa reveal"><summary>웹판과 설치판은 무엇이 다른가요?</summary><p>편집 기능은 같습니다. 설치판은 탐색기에서 PDF를 바로 열기, 여러 창·탭, Air PDF 프린터, 자동 업데이트처럼 컴퓨터와 맞닿은 기능이 더 있습니다.</p></details>
+      <details class="qa reveal"><summary>웹판과 설치판은 무엇이 다른가요?</summary><p>편집 기능은 같습니다. 설치판은 탐색기·Finder에서 PDF를 바로 열기, 여러 창·탭, 자동 업데이트, Air PDF 프린터(Windows)처럼 컴퓨터와 맞닿은 기능이 더 있습니다.</p></details>
     </div>
   </section>
 </main>

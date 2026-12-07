@@ -26,6 +26,7 @@ export function createDesktop(): Platform {
   const win = getCurrentWindow();
   const p: Platform = {
     kind: 'desktop',
+    os: /Windows/.test(navigator.userAgent) ? 'windows' : /Mac/.test(navigator.userAgent) ? 'mac' : 'linux',
     async pickPdfs(multiple = false) {
       const r = await open({ multiple, filters: [{ name: 'PDF 문서', extensions: ['pdf'] }] });
       if (!r) return [];

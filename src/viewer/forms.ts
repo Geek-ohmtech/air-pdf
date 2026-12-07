@@ -100,7 +100,7 @@ export class FormLayer {
       e.stopPropagation();
       const ke = e as KeyboardEvent;
       if (ke.key === 'Escape') { e.preventDefault(); commit(true); }
-      else if (ke.key === 'Enter' && !(ctl instanceof HTMLTextAreaElement && !ke.ctrlKey) && !ke.isComposing) { e.preventDefault(); commit(); }
+      else if (ke.key === 'Enter' && !(ctl instanceof HTMLTextAreaElement && !(ke.ctrlKey || ke.metaKey)) && !ke.isComposing) { e.preventDefault(); commit(); }
       else if (ke.key === 'Tab') { e.preventDefault(); commit().then(() => this.next(pe, f, ke.shiftKey ? -1 : 1)); }
     });
     if (ctl instanceof HTMLSelectElement && f.type === 'combo') ctl.addEventListener('change', () => commit());

@@ -5,7 +5,7 @@
 import type { App } from '../app.ts';
 import type { AnnotInfo, PageObjInfo, Rect, TextRun } from '../engine/types.ts';
 import type { PageEl } from '../viewer/docview.ts';
-import { busy, confirmBox, dialog, h, icon, menu, promptBox, toast, type IconName } from '../ui/dom.ts';
+import { busy, confirmBox, dialog, h, icon, keyText, menu, promptBox, toast, type IconName } from '../ui/dom.ts';
 import { colorButton } from '../ui/color.ts';
 import { builtinItems, ensureFont, fontCss, fontItem, loadSystemFonts, systemFontsLoaded } from './fontlist.ts';
 
@@ -1180,8 +1180,8 @@ export class Editor {
   disposeState(st?: { undoS?: Entry[]; redoS?: Entry[] }) { if (st?.undoS) this.clearStack(st.undoS); if (st?.redoS) this.clearStack(st.redoS); }
   private updateUndo() {
     this.undoBtn.disabled = !this.undoS.length; this.redoBtn.disabled = !this.redoS.length;
-    this.undoBtn.title = this.undoS.length ? `되돌리기: ${this.undoS[this.undoS.length - 1].label} (Ctrl+Z)` : '되돌리기 (Ctrl+Z)';
-    this.redoBtn.title = this.redoS.length ? `다시 하기: ${this.redoS[this.redoS.length - 1].label} (Ctrl+Y)` : '다시 하기 (Ctrl+Y)';
+    this.undoBtn.title = keyText(this.undoS.length ? `되돌리기: ${this.undoS[this.undoS.length - 1].label} (Ctrl+Z)` : '되돌리기 (Ctrl+Z)');
+    this.redoBtn.title = keyText(this.redoS.length ? `다시 하기: ${this.redoS[this.redoS.length - 1].label} (Ctrl+Y)` : '다시 하기 (Ctrl+Y)');
     this.countEl.textContent = this.undoS.length ? `변경 ${this.undoS.length}건` : '';
   }
   async undo() { await this.step(this.undoS, this.redoS, 'undo'); }

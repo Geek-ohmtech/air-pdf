@@ -451,7 +451,9 @@ export class App {
       }).catch(() => {});
       this.syncWinBtns = sync;
       W.onResized(sync); sync();
-      head.append(h('div', { class: 'win-ctl' },
+      // macOS는 운영체제 신호등 단추(닫기·최소화·확대)가 왼쪽 위에 얹힌다 → 그 자리만 비워 둔다
+      if (this.platform.os === 'mac') document.documentElement.classList.add('mac-lights');
+      else head.append(h('div', { class: 'win-ctl' },
         h('button', { class: 'wc', type: 'button', title: '최소화', 'aria-label': '최소화', onclick: () => W.minimize() }, svg('<path d="M0 5.5h10"/>')),
         maxBtn,
         h('button', { class: 'wc close', type: 'button', title: '닫기', 'aria-label': '닫기', onclick: () => W.close() }, svg('<path d="M0.5 0.5l9 9M9.5 0.5l-9 9"/>'))));

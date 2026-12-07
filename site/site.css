@@ -132,6 +132,11 @@ h1, h2, h3, p { margin: 0; }
 .dl-card h3 { font-size: 32px; font-weight: 700; letter-spacing: -.03em; }
 .dl-card p { color: var(--muted); margin: 10px 0 26px; }
 .dl-card .fine { margin: 14px 0 0; font-size: 13px; }
+.dl-card p:not(.fine) { flex: 1; }
+.dl-btns { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+.dl.n3 { grid-template-columns: repeat(3, 1fr); max-width: 1040px; }
+.dl.n4 { grid-template-columns: repeat(2, 1fr); }
+.qa code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .88em; background: var(--tile); padding: 1px 6px; border-radius: 6px; }
 
 /* 질문 */
 .qa { border-bottom: 1px solid var(--line); }
@@ -164,6 +169,7 @@ h1, h2, h3, p { margin: 0; }
   .tile.wide { grid-template-columns: 1fr; padding-right: 34px; padding-bottom: 0; }
   .tile.wide .tile-shot { border-radius: 14px 14px 0 0; }
   .points { grid-template-columns: 1fr; }
+  .dl.n3 { grid-template-columns: 1fr 1fr; }
 }
 @media (max-width: 734px) {
   body { font-size: 16px; }
@@ -182,7 +188,7 @@ h1, h2, h3, p { margin: 0; }
   .tile { min-height: 0; padding: 30px 26px; border-radius: 24px; }
   .tile.tall, .tile.wide { padding-bottom: 0; padding-right: 26px; }
   .tile > .ico ~ h3 { padding-top: 20px; }
-  .dl { grid-template-columns: 1fr; }
+  .dl, .dl.n3, .dl.n4 { grid-template-columns: 1fr; }
   .title { margin-bottom: 40px; }
   .lead { margin-top: -20px; }
 }
