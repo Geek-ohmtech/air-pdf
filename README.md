@@ -162,22 +162,13 @@ npm run desktop:build
 
 ### 설치 파일을 GitHub에서 자동으로 만들기
 
-새 버전 내보내기는 세 단계입니다. 나머지는 `.github/workflows/release.yml`이 합니다.
+새 버전 내보내기는 두 단계입니다. 나머지는 `.github/workflows/release.yml`이 합니다.
 
 1. `src/changelog.json` 맨 위에 바뀐 점을 적고, `package.json`·`src-tauri/tauri.conf.json`·`src-tauri/Cargo.toml`의 버전을 올려 `main`에 올립니다.
-2. 같은 버전의 태그를 올립니다.
+2. 저장소의 **Actions → 설치 파일 빌드 → Run workflow**에서 **배포**를 `yes`로 고르고 실행합니다. (같은 버전의 태그 `v0.9.16`을 직접 올려도 됩니다.)
+3. 워크플로가 Windows·macOS·Linux 설치 파일을 빌드해 태그를 만들고 **GitHub Release**(고정 이름 `AirPDF-setup.exe`, `AirPDF-mac.dmg`, `AirPDF-linux.AppImage`, `AirPDF-linux.deb`)에 올리고, 자동 업데이트 안내 `release/latest.json`과 Windows 설치 파일을 `main`에 커밋한 뒤 홈페이지를 다시 배포합니다. 세 운영체제가 모두 성공해야 배포됩니다.
 
-```bash
-git tag v0.9.16
-```
-
-```bash
-git push origin v0.9.16
-```
-
-3. 워크플로가 Windows·macOS·Linux 설치 파일을 빌드해 **GitHub Release**(고정 이름 `AirPDF-setup.exe`, `AirPDF-mac.dmg`, `AirPDF-linux.AppImage`, `AirPDF-linux.deb`)에 올리고, 자동 업데이트 안내 `release/latest.json`과 Windows 설치 파일을 `main`에 커밋한 뒤 홈페이지를 다시 배포합니다. 세 운영체제가 모두 성공해야 배포됩니다.
-
-시험 삼아 빌드만 하려면 **Actions → 설치 파일 빌드 → Run workflow**(`all`을 넣으면 세 운영체제)를 누르고 **Artifacts**에서 받습니다. 이때는 배포하지 않습니다.
+시험 삼아 빌드만 하려면 **배포**를 `no`로 둔 채 실행하고(`all`을 넣으면 세 운영체제, `mac`은 Mac만) **Artifacts**에서 받습니다.
 
 자동 업데이트 파일 서명에는 비밀 키가 필요합니다. 저장소 **Settings → Secrets and variables → Actions → New repository secret**에서 이름 `TAURI_SIGNING_PRIVATE_KEY`, 값에 키 파일(`airpdf.key`)을 메모장으로 열어 전체 내용을 붙여 넣으세요. 키에 암호를 걸지 않았으므로 암호용 비밀 값은 넣지 않아도 됩니다. 공개 키는 `src-tauri/tauri.conf.json`의 `plugins.updater.pubkey`에 있습니다. **비밀 키는 저장소에 올리면 안 되고, 잃어버리면 기존 사용자에게 업데이트를 보낼 수 없습니다.** 자동 업데이트는 저장소가 **공개(Public)**여야 동작합니다.
 

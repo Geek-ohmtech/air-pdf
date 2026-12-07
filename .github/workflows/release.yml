@@ -1,7 +1,8 @@
 # 설치 파일 만들기
 #  - 태그(v1.2.3)를 올리면: 세 운영체제를 빌드 → GitHub Release(v1.2.3)에 올림 → release/latest.json·Windows 설치 파일을
 #    main에 커밋(자동 업데이트가 이것을 읽음) → 홈페이지 다시 배포. 사람이 할 일은 버전 올리고 태그 올리기뿐.
-#  - Actions 탭에서 직접 실행하면: 빌드만 해서 결과를 Artifacts로 남긴다(배포 안 함). 시험용
+#  - Actions 탭에서 직접 실행하면: '배포'를 yes로 고르면 위와 똑같이 배포한다(태그도 워크플로가 만듦).
+#    no(기본)면 빌드만 해서 결과를 Artifacts로 남긴다. 시험용
 # Windows: .exe(NSIS) / macOS: .dmg (Apple 칩·Intel 한 파일, ad-hoc 서명) / Linux: .AppImage .deb
 name: 설치 파일 빌드
 
@@ -9,8 +10,13 @@ on:
   workflow_dispatch:
     inputs:
       platforms:
-        description: '만들 운영체제 (windows / mac / all)'
+        description: '만들 운영체제 (windows / mac / all) — 배포할 때는 무시하고 셋 다'
         default: 'windows'
+      publish:
+        description: '배포 (yes면 main의 버전으로 Release·자동 업데이트·홈페이지까지)'
+        type: choice
+        options: ['no', 'yes']
+        default: 'no'
   push:
     tags: ['v*']
 
@@ -36,13 +42,13 @@ jobs:
         include:
           - os: windows-latest
             args: ''
-            enabled: ${{ github.event_name == 'push' || inputs.platforms != 'mac' }}
+            enabled: ${{ github.event_name == 'push' || inputs.publish == 'yes' || inputs.platforms != 'mac' }}
           - os: macos-latest
             args: '--target universal-apple-darwin'
-            enabled: ${{ github.event_name == 'push' || inputs.platforms == 'all' || inputs.platforms == 'mac' }}
+            enabled: ${{ github.event_name == 'push' || inputs.publish == 'yes' || inputs.platforms == 'all' || inputs.platforms == 'mac' }}
           - os: ubuntu-22.04
             args: ''
-            enabled: ${{ github.event_name == 'push' || inputs.platforms == 'all' }}
+            enabled: ${{ github.event_name == 'push' || inputs.publish == 'yes' || inputs.platforms == 'all' }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -108,7 +114,7 @@ jobs:
   # 태그일 때만: 세 운영체제가 모두 성공해야 배포한다
   publish:
     needs: build
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' || inputs.publish == 'yes'
     runs-on: ubuntu-22.04
     permissions:
       contents: write
@@ -116,23 +122,27 @@ jobs:
     concurrency: publish
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      TAG: ${{ github.ref_name }}
     steps:
       - uses: actions/checkout@v4
         with: { ref: main }
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
-      - name: 태그와 버전이 같은지
+      - name: 버전·태그 정하기
         run: |
           V=$(node -p "require('./src-tauri/tauri.conf.json').version")
-          [ "v$V" = "$TAG" ] || { echo "태그 $TAG 와 main의 버전 $V 가 다릅니다"; exit 1; }
+          if [ "${{ github.event_name }}" = push ]; then
+            [ "v$V" = "${{ github.ref_name }}" ] || { echo "태그 ${{ github.ref_name }} 와 main의 버전 $V 가 다릅니다"; exit 1; }
+          fi
+          echo "TAG=v$V" >> "$GITHUB_ENV"
+          # 빌드한 커밋 = 지금 main 이어야 한다 (그사이 main이 바뀌었으면 멈춤)
+          [ "$(git rev-parse HEAD)" = "${{ github.sha }}" ] || { echo "빌드한 커밋과 main이 다릅니다. 다시 실행하세요"; exit 1; }
       - uses: actions/download-artifact@v4
         with: { path: artifacts, pattern: 'air-pdf-*-*' }
       - run: node scripts/make-latest.mjs --from artifacts
       - name: GitHub Release 만들기
         run: |
           gh release delete "$TAG" --yes 2>/dev/null || true
-          gh release create "$TAG" release-assets/* --verify-tag --latest \
+          gh release create "$TAG" release-assets/* --target "${{ github.sha }}" --latest \
             --title "Air PDF ${TAG#v}" --notes-file release-notes.md
       - name: 자동 업데이트 안내를 main에 커밋
         run: |
