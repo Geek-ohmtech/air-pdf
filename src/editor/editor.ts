@@ -2084,14 +2084,8 @@ export class Editor {
     }
     if (total) { await this.app.reloadPages(start); toast(`${start + 1}페이지 자리에 ${total}페이지를 넣었습니다. Ctrl+Z로 되돌릴 수 있습니다.`); }
   }
-  async extract() {
-    const keys = this.targets();
-    const idx = keys.map(k => this.V.pages.findIndex(p => p.key === k)).sort((a, b) => a - b);
-    const bytes = await this.E.call<Uint8Array>('extract', [this.doc.id, idx]);
-    const name = this.doc.name.replace(/\.pdf$/i, '') + `_${idx.length === 1 ? idx[0] + 1 + '페이지' : idx.length + '페이지'}.pdf`;
-    const t = await this.app.platform.saveAs(name, bytes);
-    if (t) toast(`${idx.length}페이지를 “${t.name}”로 저장했습니다.`);
-  }
+  /** 페이지 추출 창 (범위·한 장씩·파일 이름 규칙) */
+  extract() { import('../tools.ts').then(m => m.extractPages(this.app)); }
   thumbMenu(e: MouseEvent, _i: number) {
     const n = this.targets().length;
     menu({ x: e.clientX, y: e.clientY }, [

@@ -44,7 +44,7 @@ export class App {
   private searchInput!: HTMLInputElement; private saveBtn!: HTMLButtonElement; private modeBtns!: HTMLElement;
   private hits: SearchHit[] = []; private hitByPage = new Map<number, SearchHit[]>(); private hitIdx = -1; private lastQuery = '';
   private searchOpts = { matchCase: false, wholeWord: false };
-  prefs: { theme: string; spread: boolean; night: boolean; sidebar: boolean; author: string; shortcuts?: Record<string, string[]>; autoUpdate?: boolean; accent?: string; scanSuggest?: boolean; scanDefault?: { correct: boolean; ocr: boolean }; recent?: { on: boolean; days: number; max: number }; printerAsked?: boolean; print?: { fit: 'fit' | 'actual'; color: 'color' | 'gray' | 'bw'; quality: 'std' | 'high' }; themeIntroVersion?: string; lastVersion?: string } = { theme: 'system', spread: false, night: false, sidebar: true, author: '' };
+  prefs: { theme: string; spread: boolean; night: boolean; sidebar: boolean; author: string; shortcuts?: Record<string, string[]>; autoUpdate?: boolean; accent?: string; scanSuggest?: boolean; scanDefault?: { correct: boolean; ocr: boolean }; recent?: { on: boolean; days: number; max: number }; printerAsked?: boolean; print?: { fit: 'fit' | 'actual'; color: 'color' | 'gray' | 'bw'; quality: 'std' | 'high' }; themeIntroVersion?: string; lastVersion?: string; nameRule?: { pattern: string; pad: boolean; start: number } } = { theme: 'system', spread: false, night: false, sidebar: true, author: '' };
 
   constructor(engine: EngineClient, platform: Platform) {
     this.engine = engine; this.platform = platform;
@@ -984,6 +984,7 @@ export class App {
       { label: '이미지로 PDF 만들기…', icon: 'image', action: () => import('./tools.ts').then(m => m.imagesToPdf(this)) },
       { label: '페이지를 이미지로 내보내기…', icon: 'extract', action: () => import('./tools.ts').then(m => m.exportImages(this)), disabled: !this.doc },
       { label: 'PDF 용량 줄이기…', icon: 'compress', action: () => import('./tools.ts').then(m => m.compressPdf(this)), disabled: !this.doc },
+      { label: '페이지 추출…', icon: 'extract', hint: this.shortcuts.label('extract'), action: () => import('./tools.ts').then(m => m.extractPages(this)), disabled: !this.doc },
       { label: 'PDF 나누기…', icon: 'split', hint: this.shortcuts.label('split'), action: () => import('./tools.ts').then(m => m.splitPdf(this)), disabled: !this.doc },
       { label: 'PDF 여러 개 합치기…', icon: 'merge', action: () => import('./tools.ts').then(m => m.mergeFiles(this)) },
       { label: '여러 파일 한꺼번에 처리…', icon: 'layers', hint: this.shortcuts.label('batch'), action: () => import('./tools.ts').then(m => m.batchProcess(this)) }, '-',
@@ -1190,7 +1191,7 @@ export class App {
       { id: 'blank', group: '페이지', label: '빈 페이지 삽입', keys: ['Ctrl+Shift+N'], run: ed(e => e.insertBlank()), when: doc },
       { id: 'delPage', group: '페이지', label: '페이지 삭제 (현재·선택한 페이지)', keys: ['Ctrl+Delete'], run: ed(e => e.deletePages()), when: doc },
       { id: 'merge', group: '페이지', label: '다른 PDF 삽입 (합치기)', keys: ['Ctrl+Shift+O'], run: ed(e => e.mergePdf()), when: doc },
-      { id: 'extract', group: '페이지', label: '페이지 추출', keys: ['Ctrl+Shift+X'], run: ed(e => e.extract()), when: doc },
+      { id: 'extract', group: '페이지', label: '페이지 추출', keys: ['Ctrl+Shift+X'], run: () => tools((m: any) => m.extractPages(this)), when: doc },
     );
     const tool = (id: string, label: string, key: string, group = '편집 도구') => ({ id: 'tool.' + id, group, label, keys: key ? key.split('|') : [], run: () => this.editor?.setTool(id as any), when: edit });
     S.add(

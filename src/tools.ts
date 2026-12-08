@@ -146,6 +146,58 @@ export function parseRanges(text: string, n: number): number[][] | null {
 const stem = (name: string) => name.replace(/\.[^.]+$/, '');
 const pad = (i: number, n: number) => String(i).padStart(String(n).length, '0');
 
+/* ───────────── 파일 이름 규칙 (페이지 추출·PDF 나누기) ───────────── */
+export type NameRule = { pattern: string; pad: boolean; start: number };
+export const DEFAULT_RULE: NameRule = { pattern: '{이름}_{쪽}페이지', pad: true, start: 1 };
+const TOKENS: [string, string][] = [['{이름}', '원래 파일 이름'], ['{쪽}', '페이지 번호 (여러 장이면 3-5)'], ['{번호}', '몇 번째 파일인지 (시작 번호부터)'], ['{전체}', '전체 페이지 수'], ['{날짜}', '오늘 날짜']];
+/** 파일 이름에 쓸 수 없는 글자를 _로 */
+const safeName = (s: string) => s.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').replace(/[. ]+$/, '').trim() || '페이지';
+const today = () => { const d = new Date(), z = (n: number) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`; };
+/** 규칙대로 이름 하나 (확장자 없이). pages는 0부터 */
+export function applyRule(rule: NameRule, c: { name: string; pages: number[]; index: number; count: number; total: number }): string {
+  const fit = (v: number, max: number) => rule.pad ? String(v).padStart(String(max).length, '0') : String(v);
+  const pg = c.pages.map(i => fit(i + 1, c.total));
+  const run = c.pages.every((v, i) => !i || v === c.pages[i - 1] + 1);
+  const page = pg.length === 1 ? pg[0] : run ? `${pg[0]}-${pg[pg.length - 1]}` : pg.length <= 5 ? pg.join(',') : `${pg[0]}외${pg.length - 1}장`;
+  const start = Number.isFinite(rule.start) ? rule.start : 1;
+  const vals: Record<string, string> = { '{이름}': stem(c.name), '{쪽}': page, '{번호}': fit(start + c.index, start + c.count - 1), '{전체}': String(c.total), '{날짜}': today() };
+  return safeName((rule.pattern.trim() || DEFAULT_RULE.pattern).replace(/\{(이름|쪽|번호|전체|날짜)\}/g, m => vals[m]));
+}
+/** 같은 이름이 겹치면 뒤에 (2), (3) */
+export function dedupe(names: string[]): string[] {
+  const seen = new Map<string, number>();
+  return names.map(n => { const k = n.toLowerCase(), c = (seen.get(k) || 0) + 1; seen.set(k, c); return c === 1 ? n : `${n} (${c})`; });
+}
+/** 이름 규칙 입력칸 + 미리 보기. preview(rule)는 예시 이름들(확장자 포함)과 전체 개수를 돌려준다 */
+function nameRuleBox(app: App, preview: (rule: NameRule) => { names: string[]; count: number }) {
+  const saved: NameRule = { ...DEFAULT_RULE, ...(app.prefs.nameRule || {}) };
+  const pat = h('input', { class: 'field', value: saved.pattern, spellcheck: 'false', 'aria-label': '파일 이름 규칙' }) as HTMLInputElement;
+  const padCb = h('input', { type: 'checkbox', checked: saved.pad ? '' : undefined }) as HTMLInputElement;
+  const start = h('input', { class: 'field sm', type: 'number', value: String(saved.start), style: { width: '72px' }, 'aria-label': '시작 번호' }) as HTMLInputElement;
+  const out = h('div', { class: 'name-preview', 'aria-live': 'polite' });
+  const get = (): NameRule => ({ pattern: pat.value.trim() || DEFAULT_RULE.pattern, pad: padCb.checked, start: Number.isFinite(parseInt(start.value)) ? parseInt(start.value) : 1 });
+  const refresh = () => {
+    const { names, count } = preview(get());
+    out.innerHTML = '';
+    out.append(h('span', { class: 'lbl' }, count > 1 ? `미리 보기 · 파일 ${count}개` : '미리 보기'), ...names.slice(0, 3).map(n => h('code', {}, n)));
+    if (count > 3 || (!count && names.length > 3)) out.append(h('span', { class: 'lbl' }, '…'));
+    if (!names.length) out.append(h('span', { class: 'lbl' }, '— 범위를 확인하세요'));
+    const r = get(); const same = count > 1 && !/\{(쪽|번호)\}/.test(r.pattern);
+    if (same) out.append(h('span', { class: 'warn' }, '{쪽}이나 {번호}가 없으면 이름이 겹쳐 뒤에 (2), (3)이 붙습니다'));
+  };
+  const chips = h('div', { class: 'chips' }, ...TOKENS.map(([t, tip]) => h('button', { class: 'chip', type: 'button', title: tip, onclick: () => {
+    const a = pat.selectionStart ?? pat.value.length, b = pat.selectionEnd ?? a;
+    pat.value = pat.value.slice(0, a) + t + pat.value.slice(b); pat.focus(); pat.setSelectionRange(a + t.length, a + t.length); refresh();
+  } }, t)), h('button', { class: 'chip ghost', type: 'button', title: '처음 규칙으로', onclick: () => { pat.value = DEFAULT_RULE.pattern; padCb.checked = DEFAULT_RULE.pad; start.value = '1'; refresh(); } }, '기본값'));
+  for (const el of [pat, start]) el.addEventListener('input', refresh);
+  padCb.addEventListener('change', refresh);
+  const node = h('div', { class: 'name-rule' },
+    h('label', { class: 'lbl' }, '파일 이름 규칙'), pat, chips,
+    h('div', { class: 'name-opts' }, h('label', { class: 'chk' }, padCb, h('span', {}, '자릿수 맞추기 (01, 02 …)')), h('label', { class: 'chk' }, h('span', {}, '{번호} 시작'), start)),
+    out);
+  return { node, get, refresh, remember: () => { app.prefs.nameRule = get(); app.savePrefs(); } };
+}
+
 /** 파일 여러 개 저장: 데스크톱은 폴더를 선택해 그 안에, 웹은 ZIP 하나로 */
 export async function saveMany(app: App, files: { name: string; data: Uint8Array }[], zipName: string, kind: 'pdf' | 'png' | 'jpg') {
   if (!files.length) return;
@@ -227,6 +279,57 @@ export async function exportImages(app: App) {
   await saveMany(app, files, `${base}_그림${files.length}장.zip`, o.fmt);
 }
 
+/** 페이지 추출: 고른 페이지를 한 장씩 따로(또는 한 파일로) 새 PDF로. 파일 이름은 규칙대로 */
+export async function extractPages(app: App) {
+  const d = app.doc; if (!d) return;
+  const n = d.info.pageCount;
+  const keys = app.sidebar.targetPages();
+  const sel = app.view.pages.map((p, i) => keys.includes(p.key) ? i : -1).filter(i => i >= 0);
+  const selLabel = sel.length === 1 ? `지금 페이지 (${sel[0] + 1}페이지)` : `선택한 페이지 (${sel.length}페이지)`;
+  const range = h('select', { class: 'field' }, h('option', { value: 'sel' }, selLabel), h('option', { value: 'all', selected: sel.length === 1 && n > 1 ? '' : undefined }, `모든 페이지 (${n}페이지)`), h('option', { value: 'custom' }, '페이지 번호 지정'));
+  const custom = h('input', { class: 'field', placeholder: '예: 1-3, 5, 8-', hidden: true }) as HTMLInputElement;
+  const mode = h('select', { class: 'field' }, h('option', { value: 'each' }, '한 페이지씩 — 페이지마다 파일 하나'), h('option', { value: 'one' }, '한 파일로 묶기'));
+  const pagesOf = (): number[] | null => {
+    if (range.value === 'sel') return sel;
+    if (range.value === 'all') return [...Array(n).keys()];
+    const g = parseRanges(custom.value, n); return g ? [...new Set(g.flat())].sort((a, b) => a - b) : null;
+  };
+  const groupsOf = (p: number[]) => mode.value === 'one' ? [p] : p.map(i => [i]);
+  const rule = nameRuleBox(app, r => {
+    const p = pagesOf();
+    if (!p || !p.length) return { names: [], count: 0 };
+    const g = groupsOf(p);
+    return { names: dedupe(g.slice(0, 4).map((pg, i) => applyRule(r, { name: d.name, pages: pg, index: i, count: g.length, total: n }))).map(x => x + '.pdf'), count: g.length };
+  });
+  range.addEventListener('change', () => { custom.hidden = range.value !== 'custom'; if (!custom.hidden) custom.focus(); rule.refresh(); });
+  custom.addEventListener('input', rule.refresh);
+  mode.addEventListener('change', rule.refresh);
+  rule.refresh();
+  const r = await dialog({ title: '페이지 추출', wide: true, body: h('div', { class: 'form' },
+    h('p', {}, `“${d.name}” (${n}페이지)`),
+    h('label', { class: 'lbl' }, '범위'), range, custom,
+    h('label', { class: 'lbl' }, '만드는 방법'), mode,
+    rule.node,
+    h('p', { class: 'hint' }, '원본은 그대로 두고 새 PDF를 만듭니다. ' + manyHint(app))),
+    buttons: [{ label: '취소', value: false }, { label: '추출', value: true, primary: true }] });
+  if (!r?.value) return;
+  const pages = pagesOf();
+  if (!pages || !pages.length) { toast('페이지 번호를 알아볼 수 없습니다. 예: 1-3, 5, 8-'); return; }
+  rule.remember();
+  const groups = groupsOf(pages), R = rule.get();
+  const names = dedupe(groups.map((g, i) => applyRule(R, { name: d.name, pages: g, index: i, count: groups.length, total: n })));
+  const files: { name: string; data: Uint8Array }[] = [];
+  const b = busy('추출하는 중…');
+  try {
+    for (const [i, g] of groups.entries()) {
+      b.set(`추출하는 중… ${i + 1}/${groups.length}`);
+      files.push({ name: names[i] + '.pdf', data: await app.engine.call<Uint8Array>('extract', [d.id, g]) });
+    }
+  } catch (e: any) { toast('추출하지 못했습니다: ' + e.message); return; }
+  finally { b.done(); }
+  await saveMany(app, files, `${stem(d.name)}_추출${files.length}개.zip`, 'pdf');
+}
+
 /** 탐색기 메뉴: PDF 여러 개의 모든 페이지를 그림으로 */
 export async function pdfsToImages(app: App, src: OpenedFile[]) {
   const fd = fmtDpi();
@@ -254,36 +357,48 @@ export async function splitPdf(app: App, src?: OpenedFile[]) {
     h('option', { value: 'each' }, '한 페이지씩 — 페이지마다 파일 하나'),
     h('option', { value: 'every' }, '정한 페이지 수마다'),
     h('option', { value: 'ranges' }, '페이지 번호로 나누기'),
-    picked ? h('option', { value: 'picked' }, `선택한 페이지만 빼내기 (${picked}페이지)`) : null);
-  const every = h('input', { class: 'field', type: 'number', min: '1', value: '2', hidden: true });
-  const ranges = h('input', { class: 'field', placeholder: '예: 1-3, 4-10, 11-  (쉼표마다 파일 하나)', hidden: true });
-  const sync = () => { every.hidden = how.value !== 'every'; ranges.hidden = how.value !== 'ranges'; };
-  how.addEventListener('change', () => { sync(); (every.hidden ? ranges : every).focus(); });
-  const what = src ? `${src.length === 1 ? '“' + src[0].name + '”' : `PDF ${src.length}개`}` : `“${d!.name}” (${d!.info.pageCount}페이지)`;
-  const r = await dialog({ title: 'PDF 나누기', body: h('div', { class: 'form' }, h('p', {}, what), h('label', { class: 'lbl' }, '나누는 방법'), how, every, ranges, h('p', { class: 'hint' }, '원본은 그대로 두고 나눈 파일을 새로 만듭니다. ' + manyHint(app))), buttons: [{ label: '취소', value: false }, { label: '나누기', value: true, primary: true }], collect: () => ({ how: how.value, every: Math.max(1, parseInt(every.value) || 1), ranges: ranges.value }) });
-  if (!r?.value) return;
-  const o = r.data;
-  const groupsFor = (n: number, keys?: number[]): number[][] | null => {
-    if (o.how === 'each') return [...Array(n).keys()].map(i => [i]);
-    if (o.how === 'every') { const g: number[][] = []; for (let i = 0; i < n; i += o.every) g.push([...Array(Math.min(o.every, n - i)).keys()].map(k => i + k)); return g; }
-    if (o.how === 'picked') return [app.view.pages.map((p, i) => keys!.includes(p.key) ? i : -1).filter(i => i >= 0)];
-    return parseRanges(o.ranges, n);
+    picked ? h('option', { value: 'picked' }, `선택한 페이지만 빼내기 (${picked}페이지)`) : null) as HTMLSelectElement;
+  const every = h('input', { class: 'field', type: 'number', min: '1', value: '2', hidden: true }) as HTMLInputElement;
+  const ranges = h('input', { class: 'field', placeholder: '예: 1-3, 4-10, 11-  (쉼표마다 파일 하나)', hidden: true }) as HTMLInputElement;
+  const pickedKeys = [...app.sidebar.selected];
+  const groupsFor = (n: number, how: string, every: number, rangeText: string): number[][] | null => {
+    if (how === 'each') return [...Array(n).keys()].map(i => [i]);
+    if (how === 'every') { const g: number[][] = []; for (let i = 0; i < n; i += every) g.push([...Array(Math.min(every, n - i)).keys()].map(k => i + k)); return g; }
+    if (how === 'picked') return [app.view.pages.map((p, i) => pickedKeys.includes(p.key) ? i : -1).filter(i => i >= 0)];
+    return parseRanges(rangeText, n);
   };
+  const live = () => ({ how: how.value, every: Math.max(1, parseInt(every.value) || 1), ranges: ranges.value });
+  // 미리 보기: 지금 문서면 그 문서로, 탐색기에서 고른 파일이면 첫 파일을 12페이지라고 치고
+  const sample = src ? { name: src[0].name, n: 12 } : { name: d!.name, n: d!.info.pageCount };
+  const rule = nameRuleBox(app, r => {
+    const o = live(), g = groupsFor(sample.n, o.how, o.every, o.ranges);
+    if (!g || !g.length) return { names: [], count: 0 };
+    return { names: dedupe(g.slice(0, 4).map((pg, i) => applyRule(r, { name: sample.name, pages: pg, index: i, count: g.length, total: sample.n }))).map(x => x + '.pdf'), count: src ? 0 : g.length };
+  });
+  const sync = () => { every.hidden = how.value !== 'every'; ranges.hidden = how.value !== 'ranges'; rule.refresh(); };
+  how.addEventListener('change', () => { sync(); if (!every.hidden) every.focus(); else if (!ranges.hidden) ranges.focus(); });
+  for (const el of [every, ranges]) el.addEventListener('input', rule.refresh);
+  rule.refresh();
+  const what = src ? `${src.length === 1 ? '“' + src[0].name + '”' : `PDF ${src.length}개`}` : `“${d!.name}” (${d!.info.pageCount}페이지)`;
+  const r = await dialog({ title: 'PDF 나누기', wide: true, body: h('div', { class: 'form' }, h('p', {}, what), h('label', { class: 'lbl' }, '나누는 방법'), how, every, ranges, rule.node, h('p', { class: 'hint' }, '원본은 그대로 두고 나눈 파일을 새로 만듭니다. ' + manyHint(app))), buttons: [{ label: '취소', value: false }, { label: '나누기', value: true, primary: true }], collect: live });
+  if (!r?.value) return;
+  const o = r.data, R = rule.get();
+  rule.remember();
   const out: { name: string; data: Uint8Array }[] = [];
-  const cut = async (id: number, name: string, n: number, keys?: number[]) => {
-    const groups = groupsFor(n, keys);
+  const cut = async (id: number, name: string, n: number) => {
+    const groups = groupsFor(n, o.how, o.every, o.ranges);
     if (!groups) { toast('페이지 번호를 알아볼 수 없습니다. 예: 1-3, 4-10, 11-'); return false; }
+    const names = dedupe(groups.map((g, i) => applyRule(R, { name, pages: g, index: i, count: groups.length, total: n })));
     const b = busy('나누는 중…');
     try {
       for (const [gi, g] of groups.entries()) {
         b.set(`나누는 중… ${gi + 1}/${groups.length}`);
-        const label = g.length === 1 ? `${pad(g[0] + 1, n)}페이지` : o.how === 'picked' ? '선택한 페이지' : `${pad(g[0] + 1, n)}-${pad(g[g.length - 1] + 1, n)}페이지`;
-        out.push({ name: `${stem(name)}_${label}.pdf`, data: await app.engine.call<Uint8Array>('extract', [id, g]) });
+        out.push({ name: names[gi] + '.pdf', data: await app.engine.call<Uint8Array>('extract', [id, g]) });
       }
     } finally { b.done(); }
     return true;
   };
-  if (!src) { if (!await cut(d!.id, d!.name, d!.info.pageCount, [...app.sidebar.selected])) return; }
+  if (!src) { if (!await cut(d!.id, d!.name, d!.info.pageCount)) return; }
   else for (const f of src) {
     const id = await openTemp(app, f); if (!id) continue;
     try { if (!await cut(id, f.name, (await app.engine.call<any>('info', [id])).pageCount)) return; }
@@ -293,6 +408,9 @@ export async function splitPdf(app: App, src?: OpenedFile[]) {
     await app.openFiles([{ name: out[0].name, bytes: out[0].data }], true);
     toast('빼낸 페이지를 새 탭으로 열었습니다. Ctrl+S로 저장하세요.'); return;
   }
+  // 여러 PDF를 한꺼번에 나누면 이름이 겹칠 수 있다
+  const finalNames = dedupe(out.map(f => f.name.replace(/\.pdf$/, '')));
+  out.forEach((f, i) => { f.name = finalNames[i] + '.pdf'; });
   await saveMany(app, out, `${src?.length === 1 ? stem(src[0].name) : d && !src ? stem(d.name) : 'PDF'}_나눔${out.length}개.zip`, 'pdf');
 }
 
