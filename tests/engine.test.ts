@@ -189,6 +189,18 @@ await t('페이지 다루기', async () => {
   const o2 = E.open(ex); ok(o2.docId && E.info(o2.docId).pageCount === 1, '쪽 뽑아내기'); E.close(o2.docId!);
 });
 
+await t('암호 걸었다가 없애기', () => {
+  const o = E.open(fs.readFileSync(new URL('./fixtures/sample.pdf', import.meta.url)));
+  const d = o.docId!;
+  ok(!!E.setPassword(d, 'abc', ''), '암호 걸기');
+  const enc = E.save(d);
+  ok(E.open(enc).error === 'password', '걸린 뒤 암호 없이는 거부');
+  ok(!!E.removePassword(d), '암호 없애기');
+  const plain = E.save(d);
+  const r = E.open(plain); ok(!!r.docId && !E.info(r.docId).encrypted, '없앤 뒤 암호 없이 열림'); if (r.docId) E.close(r.docId);
+  E.close(d);
+});
+
 await t('저장 / 다시 열기 / 암호', () => {
   E.setPassword(id, '1234', 'owner');
   const bytes = E.save(id);

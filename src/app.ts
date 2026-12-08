@@ -985,6 +985,8 @@ export class App {
       { label: '페이지를 이미지로 내보내기…', icon: 'extract', action: () => import('./tools.ts').then(m => m.exportImages(this)), disabled: !this.doc },
       { label: 'PDF 용량 줄이기…', icon: 'compress', action: () => import('./tools.ts').then(m => m.compressPdf(this)), disabled: !this.doc },
       { label: '페이지 추출…', icon: 'extract', hint: this.shortcuts.label('extract'), action: () => import('./tools.ts').then(m => m.extractPages(this)), disabled: !this.doc },
+      { label: '빈 페이지 지우기…', icon: 'trash', hint: this.shortcuts.label('blankPages'), action: () => import('./tools.ts').then(m => m.removeBlankPages(this)), disabled: !this.doc },
+      { label: this.doc?.info.encrypted ? '암호 바꾸기·없애기…' : '암호 걸기…', icon: 'lock', action: () => this.pageEditor().then(ed => ed.passwordDialog()), disabled: !this.doc },
       { label: 'PDF 나누기…', icon: 'split', hint: this.shortcuts.label('split'), action: () => import('./tools.ts').then(m => m.splitPdf(this)), disabled: !this.doc },
       { label: 'PDF 여러 개 합치기…', icon: 'merge', action: () => import('./tools.ts').then(m => m.mergeFiles(this)) },
       { label: '여러 파일 한꺼번에 처리…', icon: 'layers', hint: this.shortcuts.label('batch'), action: () => import('./tools.ts').then(m => m.batchProcess(this)) }, '-',
@@ -1191,13 +1193,14 @@ export class App {
       { id: 'blank', group: '페이지', label: '빈 페이지 삽입', keys: ['Ctrl+Shift+N'], run: ed(e => e.insertBlank()), when: doc },
       { id: 'delPage', group: '페이지', label: '페이지 삭제 (현재·선택한 페이지)', keys: ['Ctrl+Delete'], run: ed(e => e.deletePages()), when: doc },
       { id: 'merge', group: '페이지', label: '다른 PDF 삽입 (합치기)', keys: ['Ctrl+Shift+O'], run: ed(e => e.mergePdf()), when: doc },
+      { id: 'blankPages', group: '페이지', label: '빈 페이지 지우기', keys: [], run: () => tools((m: any) => m.removeBlankPages(this)), when: doc },
       { id: 'extract', group: '페이지', label: '페이지 추출', keys: ['Ctrl+Shift+X'], run: () => tools((m: any) => m.extractPages(this)), when: doc },
     );
     const tool = (id: string, label: string, key: string, group = '편집 도구') => ({ id: 'tool.' + id, group, label, keys: key ? key.split('|') : [], run: () => this.editor?.setTool(id as any), when: edit });
     S.add(
       tool('select', '선택', 'V|A'), tool('editText', '글자 수정', 'E'), tool('addText', '글자 추가', 'T'), tool('textbox', '글상자', 'G'),
       tool('image', '이미지', 'I'), tool('table', '표', 'B'), tool('rect', '사각형', 'R'), tool('ellipse', '원', 'O'), tool('line', '선', 'L'),
-      tool('free', '자유선', 'F'), tool('check', '체크 표시', 'C'), tool('redact', '영역 삭제', 'X'),
+      tool('free', '자유선', 'F'), tool('check', '체크 표시', 'C'), tool('mosaic', '모자이크', 'M'), tool('redact', '영역 삭제', 'X'),
       tool('aselect', '주석 선택', 'Shift+A', '주석 도구'), tool('highlight', '형광펜', 'H', '주석 도구'), tool('underline', '밑줄', 'U', '주석 도구'),
       tool('strike', '취소선', 'S', '주석 도구'), tool('note', '메모', 'N', '주석 도구'), tool('pen', '펜', 'D', '주석 도구'),
       tool('arect', '사각 표시', 'Shift+R', '주석 도구'), tool('aellipse', '원 표시', 'Shift+O', '주석 도구'),

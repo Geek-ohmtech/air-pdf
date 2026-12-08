@@ -2136,9 +2136,11 @@ export class PdfEngine {
   /* ───────────── 보안 / 저장 ───────────── */
   setPassword(docId: number, user: string, owner: string) {
     const d = this.D(docId);
-    return this.P.EPDF_SetEncryption(d.doc, user, owner || user, -1);
+    const ok = this.P.EPDF_SetEncryption(d.doc, user, owner || user, -1);
+    if (ok) d.password = user; // 사본을 다시 열 때(용량 줄이기 등) 새 암호로 연다
+    return ok;
   }
-  removePassword(docId: number) { return this.P.EPDF_RemoveEncryption(this.D(docId).doc); }
+  removePassword(docId: number) { const d = this.D(docId); const ok = this.P.EPDF_RemoveEncryption(d.doc); if (ok) d.password = ''; return ok; }
   save(docId: number): Uint8Array {
     const d = this.D(docId);
     for (const [key, ids] of d.removedAnnots) {

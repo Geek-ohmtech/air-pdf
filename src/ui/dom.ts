@@ -44,6 +44,7 @@ export const icons = {
   rect: P('<rect x="3.5" y="5" width="13" height="10" rx="1"/>'),
   ellipse: P('<ellipse cx="10" cy="10" rx="7" ry="5.5"/>'),
   line: P('<path d="M4 16L16 4"/>'),
+  mosaic: P('<rect x="3" y="3" width="14" height="14" rx="1"/><path d="M3 7.7h14M3 12.3h14M7.7 3v14M12.3 3v14" opacity=".55"/><path d="M3 3h4.7v4.7H3zM12.3 3H17v4.7h-4.7zM7.7 7.7h4.6v4.6H7.7zM3 12.3h4.7V17H3zM12.3 12.3H17V17h-4.7z" fill="currentColor" stroke="none" opacity=".7"/>'),
   redact: P('<rect x="3" y="7" width="14" height="6" rx="1" fill="currentColor" opacity=".85"/><path d="M3 4h14M3 16h9" opacity=".5"/>'),
   highlight: P('<path d="M6.5 12.5l6.5-8.5 3 2.5-6.5 8.5z"/><path d="M6.5 12.5L5 15.5h3l1.5-.5"/><path d="M2.5 18h15" stroke-width="2.6" opacity=".45"/>'),
   underline: P('<path d="M6 3.5v6a4 4 0 008 0v-6M4.5 17h11"/>'),

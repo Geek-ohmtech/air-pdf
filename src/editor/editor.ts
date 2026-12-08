@@ -10,7 +10,7 @@ import { colorButton } from '../ui/color.ts';
 import { builtinItems, ensureFont, fontCss, fontItem, loadSystemFonts, systemFontsLoaded } from './fontlist.ts';
 
 type Tab = 'edit' | 'annot' | 'page' | 'tools';
-type Tool = 'select' | 'editText' | 'addText' | 'textbox' | 'image' | 'sign' | 'table' | 'rect' | 'ellipse' | 'line' | 'free' | 'check' | 'redact'
+type Tool = 'select' | 'editText' | 'addText' | 'textbox' | 'image' | 'sign' | 'table' | 'rect' | 'ellipse' | 'line' | 'free' | 'check' | 'redact' | 'mosaic'
   | 'aselect' | 'highlight' | 'underline' | 'strike' | 'note' | 'pen' | 'arect' | 'aellipse';
 interface ObjChange { key: number; gen: number; removed: { h: number; idx: number }[]; added: { h: number; idx: number }[]; substituted: boolean; also?: number[] }
 interface Entry { label: string; keys: number[]; undo: () => Promise<boolean | void>; redo: () => Promise<boolean | void>; structural?: boolean; dispose?: () => void }
@@ -37,6 +37,7 @@ const TOOLS: Record<Tool, { tab: Tab; label: string; icon: IconName; key?: strin
   line: { tab: 'edit', label: '선', icon: 'line', key: 'l', hint: '끌어서 선을 긋습니다 (PDF 도형).' },
   free: { tab: 'edit', label: '자유선', icon: 'free', hint: '끌어서 자유롭게 그립니다 (PDF 선). 나중에 선택해서 색·굵기를 바꿀 수 있습니다.' },
   check: { tab: 'edit', label: '체크', icon: 'checkbox', key: 'c', hint: '네모 칸을 누르면 ✓ 표시를 넣습니다. 칸이 있으면 크기·위치를 자동으로 맞춥니다. 여러 칸을 계속 누를 수 있고, 표시는 끌어 옮기거나 지울 수 있습니다. (✓·✗·● 중 고르기)' },
+  mosaic: { tab: 'edit', label: '모자이크', icon: 'mosaic', key: 'm', hint: '끌어서 고른 영역을 모자이크로 바꿉니다. 아래 글자·그림은 PDF에서 실제로 지워집니다 (저장 전에는 Ctrl+Z로 되돌리기).' },
   redact: { tab: 'edit', label: '영역 삭제', icon: 'redact', key: 'x', hint: '끌어서 선택한 영역의 글자·그림·선을 실제로 삭제합니다 (저장 전에는 Ctrl+Z로 되돌리기).' },
   aselect: { tab: 'annot', label: '주석 선택', icon: 'select', hint: '주석을 눌러 고릅니다. 메모는 두 번 눌러 내용을 수정합니다. Delete로 삭제합니다.' },
   highlight: { tab: 'annot', label: '형광펜', icon: 'highlight', key: 'h', hint: '강조할 글자를 끌어서 선택하세요.' },
@@ -52,13 +53,25 @@ const svgEl = (tag: string, attrs: Record<string, any>) => { const e = document.
 const inRect = (r: Rect, x: number, y: number, pad = 0) => x >= r.x - pad && x <= r.x + r.w + pad && y >= r.y - pad && y <= r.y + r.h + pad;
 const SERIF = /myeongjo|myungjo|batang|times|serif|mincho|song|gungsuh|명조|바탕|궁서|garamond|georgia|cambria/i;
 
+/** 칸마다 평균 색으로 칠한다 (모자이크). 칸 경계는 영역 왼쪽 위에 맞춘다 */
+export function pixelate(g: CanvasRenderingContext2D, W: number, H: number, blk: number) {
+  const img = g.getImageData(0, 0, W, H), d = img.data;
+  for (let by = 0; by < H; by += blk) for (let bx = 0; bx < W; bx += blk) {
+    const ex = Math.min(W, bx + blk), ey = Math.min(H, by + blk);
+    let r = 0, gg = 0, b = 0, n = 0;
+    for (let y = by; y < ey; y++) for (let x = bx; x < ex; x++) { const o = (y * W + x) * 4; r += d[o]; gg += d[o + 1]; b += d[o + 2]; n++; }
+    r = Math.round(r / n); gg = Math.round(gg / n); b = Math.round(b / n);
+    for (let y = by; y < ey; y++) for (let x = bx; x < ex; x++) { const o = (y * W + x) * 4; d[o] = r; d[o + 1] = gg; d[o + 2] = b; d[o + 3] = 255; }
+  }
+  g.putImageData(img, 0, 0);
+}
 const SHAPE_TOOLS = new Set(['textbox', 'rect', 'ellipse', 'line', 'free']);
 /** 하나 넣으면 선택 도구로 돌아가는 도구 */
 const CREATE_TOOLS = new Set(['textbox', 'table', 'rect', 'ellipse', 'line', 'free']);
 export class Editor {
   app: App;
   tab: Tab = 'edit'; tool: Tool = 'select';
-  props = { textColor: '#1a1a1a', fontSize: 12, bold: false, stroke: '#d0342c', width: 1.5, fill: '', hl: '#ffd400', opacity: 0.45, annotColor: '#d0342c', redactFill: 'white' as 'white' | 'black', redactWhat: 'all' as 'all' | 'text', checkKind: 'check' as 'check' | 'x' | 'fill', checkColor: '#1a1a1a',
+  props = { textColor: '#1a1a1a', fontSize: 12, bold: false, stroke: '#d0342c', width: 1.5, fill: '', hl: '#ffd400', opacity: 0.45, annotColor: '#d0342c', redactFill: 'white' as 'white' | 'black', mosaicSize: 8, redactWhat: 'all' as 'all' | 'text', checkKind: 'check' as 'check' | 'x' | 'fill', checkColor: '#1a1a1a',
     font: 'noto-sans', align: 'left' as 'left' | 'center' | 'right', border: '#2b59c3', tbFill: '', keepRatio: true };
   private undoS: Entry[] = []; private redoS: Entry[] = [];
   private runs = new Map<number, TextRun[] | Promise<TextRun[]>>();
@@ -183,7 +196,7 @@ export class Editor {
     this.toolBar.innerHTML = '';
     const sep = () => h('span', { class: 'rb-sep' });
     if (t === 'edit') {
-      this.toolBar.append(this.toolBtn('select'), this.toolBtn('editText'), this.toolBtn('addText'), this.toolBtn('textbox'), sep(), this.toolBtn('image'), this.toolBtn('sign'), this.toolBtn('table'), sep(), this.toolBtn('rect'), this.toolBtn('ellipse'), this.toolBtn('line'), this.toolBtn('free'), sep(), this.toolBtn('check'), this.toolBtn('redact'));
+      this.toolBar.append(this.toolBtn('select'), this.toolBtn('editText'), this.toolBtn('addText'), this.toolBtn('textbox'), sep(), this.toolBtn('image'), this.toolBtn('sign'), this.toolBtn('table'), sep(), this.toolBtn('rect'), this.toolBtn('ellipse'), this.toolBtn('line'), this.toolBtn('free'), sep(), this.toolBtn('check'), this.toolBtn('mosaic'), this.toolBtn('redact'));
       if (TOOLS[this.tool].tab !== 'edit') this.setTool('select');
     } else if (t === 'annot') {
       this.toolBar.append(this.toolBtn('aselect'), sep(), this.toolBtn('highlight'), this.toolBtn('underline'), this.toolBtn('strike'), sep(), this.toolBtn('note'), this.toolBtn('pen'), this.toolBtn('arect'), this.toolBtn('aellipse'));
@@ -202,7 +215,7 @@ export class Editor {
       this.toolBar.append(
         this.actBtn('scan', '문서 보정', () => this.correctPages(), '사진·스캔 페이지를 반듯하게 펴고 기울기·그늘·대비를 바로잡습니다 (선택한 페이지 또는 현재 페이지)'),
         this.actBtn('ocr', '글자 인식', () => this.ocrDialog(), '스캔한 페이지의 글자를 인식해 검색·복사되게 합니다 (OCR)'), sep(),
-        this.actBtn('lock', '암호 설정', () => this.setPassword()), this.actBtn('lock', '암호 해제', () => this.removePassword()), sep(),
+        this.actBtn('lock', '암호', () => this.passwordDialog()), sep(),
         this.actBtn('info', '문서 속성', () => this.editMeta()), this.actBtn('comments', '작성자 이름', () => this.setAuthor()));
       this.setTool('select');
     }
@@ -309,6 +322,10 @@ export class Editor {
       const kinds: ['check' | 'x' | 'fill', string][] = [['check', '✓'], ['x', '✗'], ['fill', '●']];
       const seg = h('div', { class: 'seg' }, ...kinds.map(([k, lab]) => h('button', { class: 'tg' + (this.props.checkKind === k ? ' on' : ''), type: 'button', 'aria-pressed': String(this.props.checkKind === k), title: k === 'check' ? '체크 표시' : k === 'x' ? '가위표' : '칠하기', onclick: () => { this.props.checkKind = k; this.renderProps(); } }, lab)));
       P.append(lbl('표시'), seg, color('색', this.props.checkColor, c => { this.props.checkColor = c; this.renderProps(); }, this.props.checkKind === 'fill' ? 'fill' : 'line'));
+    } else if (t === 'mosaic') {
+      const sizes: [number, string][] = [[5, '작게'], [8, '보통'], [14, '크게']];
+      const seg = h('div', { class: 'seg' }, ...sizes.map(([n, lab]) => h('button', { class: 'tg wide' + (this.props.mosaicSize === n ? ' on' : ''), type: 'button', 'aria-pressed': String(this.props.mosaicSize === n), title: `칸 크기 ${n}pt`, onclick: () => { this.props.mosaicSize = n; this.renderProps(); } }, lab)));
+      P.append(lbl('칸 크기'), seg);
     } else if (t === 'redact') {
       const what = h('select', { class: 'sel', 'aria-label': '삭제할 대상' }, h('option', { value: 'all', selected: this.props.redactWhat === 'all' ? '' : undefined }, '삭제할 대상: 전부 (글자·그림·선)'), h('option', { value: 'text', selected: this.props.redactWhat === 'text' ? '' : undefined }, '삭제할 대상: 글자만'));
       what.addEventListener('change', () => { this.props.redactWhat = what.value as any; this.renderProps(); });
@@ -1019,7 +1036,7 @@ export class Editor {
       this.paintPage(page); return true;
     }
     // 끌어서 영역 정하기: 표, 도형, 영역 삭제, 주석 도형
-    const preview = t === 'line' ? svgEl('line', { class: 'shape-prev', x1: x, y1: y, x2: x, y2: y }) : t === 'ellipse' || t === 'aellipse' ? svgEl('ellipse', { class: 'shape-prev', cx: x, cy: y, rx: 0, ry: 0 }) : svgEl('rect', { class: 'shape-prev' + (t === 'redact' ? ' redact' : ''), x, y, width: 0, height: 0 });
+    const preview = t === 'line' ? svgEl('line', { class: 'shape-prev', x1: x, y1: y, x2: x, y2: y }) : t === 'ellipse' || t === 'aellipse' ? svgEl('ellipse', { class: 'shape-prev', cx: x, cy: y, rx: 0, ry: 0 }) : svgEl('rect', { class: 'shape-prev' + (t === 'redact' || t === 'mosaic' ? ' redact' : ''), x, y, width: 0, height: 0 });
     this.drag = { kind: 'area', page, x0: x, y0: y, x, y, preview };
     this.paintPage(page);
     return true;
@@ -1622,12 +1639,42 @@ export class Editor {
       });
       this.changed(key); this.app.markDirty();
       toast(textOnly ? '영역의 글자를 지웠습니다. (Ctrl+Z로 되돌리기)' : '영역의 내용을 지웠습니다. (Ctrl+Z로 되돌리기)');
+    } else if (t === 'mosaic') {
+      await this.mosaic(page, key, r);
     } else if (t === 'arect' || t === 'aellipse') {
       const aid = await this.E.call<number>('addAnnot', [id, key, { subtype: t === 'arect' ? ANNOT.SQUARE : ANNOT.CIRCLE, rect: r, color: P.annotColor, width: P.width }]);
       this.annotEntry(t === 'arect' ? '사각 표시' : '원 표시', key, aid);
     } else if (t === 'table') {
       await this.tableDialog(page, key, r);
     }
+  }
+
+  /** 영역을 모자이크 그림으로 바꾼다: 화면대로 그려 칸마다 평균 색으로 칠하고, 원래 내용은 실제로 지운 뒤 그 자리에 그림을 넣는다 */
+  private async mosaic(page: number, key: number, r: Rect) {
+    const id = this.doc.id, k = 3;
+    const res: any = await this.E.call('render', [id, page, k, { x: r.x * k, y: r.y * k, w: r.w * k, h: r.h * k }, false, false]);
+    const W = res.width, H = res.height;
+    const c = document.createElement('canvas'); c.width = W; c.height = H;
+    const g = c.getContext('2d', { willReadFrequently: true })!;
+    if (res.bitmap) { g.drawImage(res.bitmap, 0, 0); res.bitmap.close(); } else g.putImageData(new ImageData(res.data, W, H), 0, 0);
+    pixelate(g, W, H, Math.max(4, Math.round(this.props.mosaicSize * k)));
+    const blob = await new Promise<Blob | null>(ok => c.toBlob(ok, 'image/png'));
+    if (!blob) throw new Error('모자이크 그림을 만들지 못했습니다');
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    const before = await this.E.call<number>('snapshotPage', [id, key]);
+    try {
+      await this.E.call('redact', [id, key, r, null]);
+      await this.E.call('addImage', [id, key, { bytes, kind: 'png', x: res.x / k, y: res.y / k, w: W / k, h: H / k }]);
+    } catch (e) { await this.E.call('replacePage', [id, key, before]); this.E.call('closeSnapshot', [before]); throw e; }
+    const after = await this.E.call<number>('snapshotPage', [id, key]);
+    this.push({
+      label: '모자이크', keys: [key], structural: true,
+      undo: () => this.E.call('replacePage', [id, key, before]),
+      redo: () => this.E.call('replacePage', [id, key, after]),
+      dispose: () => { this.E.call('closeSnapshot', [before]); this.E.call('closeSnapshot', [after]); },
+    });
+    this.changed(key); this.app.markDirty();
+    toast('모자이크로 바꿨습니다. 원래 내용은 지워졌습니다. (Ctrl+Z로 되돌리기)');
   }
 
   /* ───────────── 표 ───────────── */
@@ -2008,10 +2055,11 @@ export class Editor {
     await this.app.reloadPages(at);
     toast(`${at + 1}페이지에 빈 페이지를 넣었습니다.`);
   }
-  async deletePages() {
-    const keys = this.targets(), id = this.doc.id;
+  /** only: 지울 페이지(키)를 직접 줄 때 — 이미 확인을 받았으므로 다시 묻지 않는다 */
+  async deletePages(only?: number[]) {
+    const keys = only || this.targets(), id = this.doc.id;
     if (keys.length >= this.V.pages.length) { toast('모든 페이지를 삭제할 수는 없습니다.'); return; }
-    if (keys.length > 1 && !(await confirmBox('페이지 삭제', `${keys.length}페이지를 삭제할까요? Ctrl+Z로 되돌릴 수 있습니다.`, '삭제', true))) return;
+    if (!only && keys.length > 1 && !(await confirmBox('페이지 삭제', `${keys.length}페이지를 삭제할까요? Ctrl+Z로 되돌릴 수 있습니다.`, '삭제', true))) return;
     if (this.editing) this.commitPending();
     const saved: { key: number; at: number; tmp: number }[] = [];
     const order = keys.map(k => ({ k, at: this.V.pages.findIndex(p => p.key === k) })).sort((a, b) => b.at - a.at);
@@ -2186,24 +2234,42 @@ export class Editor {
     }
     toast(done ? `${done}페이지에서 낱말 ${words}개를 인식했습니다.${rotated.length ? ` ${rotated.length}페이지는 바로 세웠습니다.` : ''} 이제 찾기(Ctrl+F)로 검색됩니다.` : '인식할 페이지가 없었습니다 (이미 글자가 있는 페이지는 건너뜁니다).', 5000);
   }
-  private async setPassword() {
-    const a = h('input', { class: 'field', type: 'password', autocomplete: 'new-password', 'aria-label': '새 암호' });
-    const b2 = h('input', { class: 'field', type: 'password', autocomplete: 'new-password', 'aria-label': '암호 확인' });
-    const r = await dialog({ title: '문서 암호 설정', body: h('div', { class: 'form' }, h('label', { class: 'lbl' }, '열기 암호'), a, h('label', { class: 'lbl' }, '한 번 더'), b2, h('p', { class: 'hint' }, 'AES로 암호화합니다. 저장해야 적용되고, 암호를 잊으면 열 수 없습니다.')), buttons: [{ label: '취소', value: false }, { label: '설정', value: true, primary: true }], collect: () => [a.value, b2.value] });
-    if (!r?.value) return;
-    const [p1, p2] = r.data as string[];
-    if (!p1) { toast('암호를 입력하세요.'); return; }
-    if (p1 !== p2) { toast('두 암호가 다릅니다.'); return; }
-    await this.E.call('setPassword', [this.doc.id, p1, '']);
-    this.doc.info.encrypted = true; this.app.markDirty();
+  /** 암호 걸기·바꾸기·없애기 (한 창에서) */
+  async passwordDialog() {
+    const enc = !!this.doc.info.encrypted;
+    const a = h('input', { class: 'field', type: 'password', autocomplete: 'new-password', 'aria-label': '새 암호' }) as HTMLInputElement;
+    const b2 = h('input', { class: 'field', type: 'password', autocomplete: 'new-password', 'aria-label': '암호 확인' }) as HTMLInputElement;
+    const show = h('input', { type: 'checkbox' }) as HTMLInputElement;
+    show.addEventListener('change', () => { a.type = b2.type = show.checked ? 'text' : 'password'; });
+    const err = h('p', { class: 'warn', hidden: true });
+    const body = h('div', { class: 'form pw-form' },
+      enc ? h('p', { class: 'hint' }, '이 문서에는 열기 암호가 걸려 있습니다. 새 암호로 바꾸거나 암호를 없앨 수 있습니다.') : null,
+      h('label', { class: 'lbl' }, enc ? '새 열기 암호' : '열기 암호'), a, h('label', { class: 'lbl' }, '한 번 더'), b2,
+      h('label', { class: 'chk' }, show, ' 암호 보이기'), err,
+      h('p', { class: 'hint' }, 'AES-256으로 암호화합니다. 저장해야 적용되고, 암호를 잊으면 아무도 열 수 없습니다.'));
+    const check = () => {
+      const msg = !a.value ? '암호를 입력하세요.' : a.value !== b2.value ? '두 암호가 다릅니다.' : '';
+      err.textContent = msg; err.hidden = !msg; return !msg;
+    };
+    const buttons: any[] = [{ label: '취소', value: 'cancel' }];
+    if (enc) buttons.unshift({ label: '암호 없애기', value: 'remove', danger: true, left: true });
+    buttons.push({ label: enc ? '바꾸기' : '암호 걸기', value: 'set', primary: true });
+    let res: any;
+    for (;;) {
+      res = await dialog({ title: enc ? '문서 암호' : '문서 암호 걸기', body, buttons, onOpen: () => a.focus() });
+      if (!res || res.value !== 'set' || check()) break;
+    }
+    if (!res || res.value === 'cancel') return;
+    if (res.value === 'remove') {
+      if (!(await confirmBox('암호 없애기', '저장할 때 암호를 없앱니다. 누구나 열 수 있게 됩니다.', '없애기', true))) return;
+      await this.E.call('removePassword', [this.doc.id]);
+      this.doc.info.encrypted = false; this.app.markDirty(); this.app.updateStatus();
+      toast('저장하면 암호가 풀립니다.');
+      return;
+    }
+    await this.E.call('setPassword', [this.doc.id, a.value, '']);
+    this.doc.info.encrypted = true; this.app.markDirty(); this.app.updateStatus();
     toast('저장하면 암호가 걸립니다.');
-  }
-  private async removePassword() {
-    if (!this.doc.info.encrypted) { toast('이 문서에는 암호가 없습니다.'); return; }
-    if (!(await confirmBox('암호 해제', '저장할 때 암호를 없앱니다. 누구나 열 수 있게 됩니다.', '해제'))) return;
-    await this.E.call('removePassword', [this.doc.id]);
-    this.doc.info.encrypted = false; this.app.markDirty();
-    toast('저장하면 암호가 풀립니다.');
   }
   private async editMeta() {
     const i = this.doc.info;

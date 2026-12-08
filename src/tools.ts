@@ -532,7 +532,11 @@ export async function batchProcess(app: App, src?: OpenedFile[]) {
   const count = h('span', { class: 'hint' });
   const addBtn = h('button', { class: 'btn sm', type: 'button', onclick: async () => { const more = await app.platform.pickPdfs(true); for (const f of more) if (!list.some(x => x.path && x.path === f.path)) list.push(f); draw(); } }, icon('open'), 'PDF 추가…');
   const cb = (on: boolean) => h('input', { type: 'checkbox', checked: on ? '' : undefined }) as HTMLInputElement;
-  const oCorrect = cb(true), oOrient = cb(true), oOcr = cb(true), oCompress = cb(false);
+  const oCorrect = cb(true), oOrient = cb(true), oOcr = cb(true), oCompress = cb(false), oBlank = cb(false), oPw = cb(false);
+  const blankLv = h('select', { class: 'field sm' }, ...BLANK_LEVELS.map(l => h('option', { value: l.id, selected: l.id === 'normal' ? '' : undefined }, l.label.split(' — ')[0])));
+  const pwMode = h('select', { class: 'field sm' }, h('option', { value: 'set' }, '걸기'), h('option', { value: 'remove' }, '없애기')) as HTMLSelectElement;
+  const pw = h('input', { class: 'field sm', type: 'password', placeholder: '새 암호', autocomplete: 'new-password', 'aria-label': '새 암호' }) as HTMLInputElement;
+  pwMode.addEventListener('change', () => { pw.hidden = pwMode.value !== 'set'; });
   const mode = h('select', { class: 'field sm' }, h('option', { value: 'auto' }, '자동 (흑백 문서는 회색조)'), h('option', { value: 'color' }, '선명한 컬러'), h('option', { value: 'gray' }, '회색조'), h('option', { value: 'bw' }, '흑백 문서'));
   const level = h('select', { class: 'field sm' }, h('option', { value: '96,0.6' }, '많이'), h('option', { value: '150,0.72', selected: '' }, '보통'), h('option', { value: '220,0.82' }, '조금'));
   const P = app.platform, canFolder = !!(P.pickFolder && P.writeInFolder);
@@ -545,13 +549,16 @@ export async function batchProcess(app: App, src?: OpenedFile[]) {
       op(oCorrect, '문서 보정', '스캔·사진 페이지만: 반듯하게 펴기, 기울기·그늘·대비, 흐린 무늬·스캔 앱 표시 지우기', mode),
       op(oOrient, '방향 바로 세우기', '옆으로 눕거나 거꾸로 된 페이지를 글자를 읽어 보고 바로 세웁니다'),
       op(oOcr, '글자 인식 (OCR)', '글자가 없는 페이지에 찾기·복사가 되는 글자층을 얹습니다'),
-      op(oCompress, '용량 줄이기', '사진·스캔 그림의 해상도를 낮춰 다시 저장합니다', level)),
+      op(oCompress, '용량 줄이기', '사진·스캔 그림의 해상도를 낮춰 다시 저장합니다', level),
+      op(oBlank, '빈 페이지 지우기', '아무것도 없는 페이지(스캔한 빈 뒷면 등)를 뺍니다', blankLv),
+      op(oPw, '열기 암호', '모든 파일에 같은 암호를 걸거나, 걸린 암호를 없앱니다', h('span', { class: 'pw-opts' }, pwMode, pw))),
     h('label', { class: 'lbl' }, '저장할 곳'), where,
     h('p', { class: 'hint' }, '원본 파일은 바꾸지 않습니다. 글자로 된 페이지는 보정하지 않고 그대로 둡니다.')),
     buttons: [{ label: '취소', value: false }, { label: '시작', value: true, primary: true }] });
   if (!r?.value || !list.length) return;
-  const opts = { correct: oCorrect.checked, orient: oOrient.checked, ocr: oOcr.checked, compress: oCompress.checked, mode: mode.value as 'auto' | 'color' | 'gray' | 'bw', level: level.value.split(',').map(Number), where: where.value };
-  if (!opts.correct && !opts.orient && !opts.ocr && !opts.compress) { toast('할 일을 하나 이상 고르세요.'); return; }
+  const opts = { blank: oBlank.checked ? blankLv.value : '', pw: oPw.checked ? pwMode.value : '', password: pw.value, correct: oCorrect.checked, orient: oOrient.checked, ocr: oOcr.checked, compress: oCompress.checked, mode: mode.value as 'auto' | 'color' | 'gray' | 'bw', level: level.value.split(',').map(Number), where: where.value };
+  if (opts.pw === 'set' && !opts.password) { toast('걸 암호를 입력하세요.'); return; }
+  if (!opts.correct && !opts.orient && !opts.ocr && !opts.compress && !opts.blank && !opts.pw) { toast('할 일을 하나 이상 고르세요.'); return; }
   let dir: string | null = null;
   if (opts.where === 'folder') { dir = await P.pickFolder!(); if (!dir) return; }
   const sc = await import('./scan/scan.ts'), ocr = await import('./editor/ocr.ts');
@@ -589,6 +596,9 @@ export async function batchProcess(app: App, src?: OpenedFile[]) {
           if (opts.ocr && !(await app.engine.call<boolean>('hasText', [id, i]))) scanned.push({ index: i, key });
         }
         if (opts.ocr && scanned.length && !cancelled) await ocr.ocrPages(app.engine, id, scanned, { progress: m => b.set(`${tag} · ${m}`), cancelled: () => cancelled });
+        if (opts.blank && !cancelled) { b.set(`${tag} 빈 페이지 찾는 중…`); await dropBlankPages(app, id, opts.blank); }
+        if (opts.pw === 'set') await app.engine.call('setPassword', [id, opts.password, '']);
+        else if (opts.pw === 'remove') await app.engine.call('removePassword', [id]);
         b.set(`${tag} 저장하는 중…`);
         let data: Uint8Array;
         if (opts.compress) data = (await app.engine.call<{ bytes: Uint8Array }>('compressCopy', [id, { dpi: opts.level[0], quality: opts.level[1] }], { progress: (p: any) => b.set(`${tag} 용량 줄이는 중… ${p.done}/${p.total}`) })).bytes;
@@ -607,4 +617,97 @@ export async function batchProcess(app: App, src?: OpenedFile[]) {
   if (outs.length) await saveMany(app, outs, `처리한 PDF ${outs.length}개.zip`, 'pdf');
   const msg = `${saved + outs.length}개 파일을 처리했습니다${cancelled ? ' (도중에 멈춤)' : ''}.${fails.length ? ` 처리하지 못한 파일: ${fails.join(', ')}` : ''}`;
   toast(msg, 6000, lastPath && P.reveal ? { label: '폴더 열기', run: () => P.reveal!(lastPath) } : undefined);
+}
+
+/* ───────────── 빈 페이지 찾기 ───────────── */
+/** 빈 페이지로 볼 기준: 가장자리(4%)를 뺀 곳에서 바탕보다 뚜렷이 어두운 점의 비율 */
+export const BLANK_LEVELS: { id: string; label: string; max: number }[] = [
+  { id: 'strict', label: '엄격 — 거의 아무것도 없는 페이지만', max: 0.0002 },
+  { id: 'normal', label: '보통 — 먼지·얼룩·쪽 번호 정도는 무시', max: 0.0012 },
+  { id: 'loose', label: '느슨 — 짧은 글 한 줄까지 무시', max: 0.004 },
+];
+/** 그림 한 장의 '잉크' 비율 (0~1). 스캔 바탕이 누렇거나 회색이어도 바탕 밝기를 기준으로 잰다 */
+export function inkRatio(d: Uint8ClampedArray, W: number, H: number): number {
+  const mx = Math.round(W * 0.04), my = Math.round(H * 0.04);
+  const hist = new Uint32Array(256); let total = 0;
+  const lum = (o: number) => (d[o] * 77 + d[o + 1] * 150 + d[o + 2] * 29) >> 8;
+  for (let y = my; y < H - my; y++) for (let x = mx; x < W - mx; x++) { hist[lum((y * W + x) * 4)]++; total++; }
+  if (!total) return 0;
+  // 바탕 = 밝은 쪽에서 30% 지점
+  let acc = 0, bg = 255; for (let v = 255; v >= 0; v--) { acc += hist[v]; if (acc >= total * 0.3) { bg = v; break; } }
+  const cut = bg - Math.max(40, bg * 0.25);
+  let dark = 0; for (let v = 0; v < cut; v++) dark += hist[v];
+  return dark / total;
+}
+/** 문서의 각 페이지 잉크 비율과, 빈 페이지 후보의 작은 그림 */
+async function measurePages(app: App, docId: number, n: number, onProgress: (i: number) => void, cancelled: () => boolean) {
+  const out: { ratio: number; thumb?: string }[] = [];
+  const loosest = Math.max(...BLANK_LEVELS.map(l => l.max));
+  for (let i = 0; i < n; i++) {
+    if (cancelled()) break;
+    onProgress(i);
+    const res: any = await app.engine.call('render', [docId, i, 50 / 72, undefined, false, false]);
+    const c = document.createElement('canvas'); c.width = res.width; c.height = res.height;
+    const g = c.getContext('2d', { willReadFrequently: true })!;
+    if (res.bitmap) { g.drawImage(res.bitmap, 0, 0); res.bitmap.close(); } else g.putImageData(new ImageData(res.data, res.width, res.height), 0, 0);
+    const ratio = inkRatio(g.getImageData(0, 0, c.width, c.height).data, c.width, c.height);
+    out.push({ ratio, thumb: ratio <= loosest ? c.toDataURL('image/png') : undefined });
+  }
+  return out;
+}
+/** 빈 페이지를 찾아 골라 지운다 (Ctrl+Z로 되돌릴 수 있다) */
+export async function removeBlankPages(app: App) {
+  const d = app.doc; if (!d) return;
+  const n = app.view.pages.length;
+  const b = busy('빈 페이지를 찾는 중…');
+  let stop = false;
+  document.querySelector('.busy-card')?.append(h('button', { class: 'btn sm', type: 'button', onclick: () => { stop = true; } }, '그만'));
+  let m: { ratio: number; thumb?: string }[];
+  try { m = await measurePages(app, d.id, n, i => b.set(`빈 페이지를 찾는 중… ${i + 1}/${n}`), () => stop); }
+  finally { b.done(); }
+  if (stop) return;
+  let level = localStorage.getItem('airpdf.blankLevel') || 'normal';
+  if (!BLANK_LEVELS.some(l => l.id === level)) level = 'normal';
+  const keys = app.view.pages.map(p => p.key);
+  const off = new Set<number>(); // 사용자가 뺀 페이지
+  const grid = h('div', { class: 'blank-grid' });
+  const info = h('p', { class: 'hint' });
+  const sel = h('select', { class: 'field' }, ...BLANK_LEVELS.map(l => h('option', { value: l.id, selected: l.id === level ? '' : undefined }, l.label))) as HTMLSelectElement;
+  const found = () => { const max = BLANK_LEVELS.find(l => l.id === sel.value)!.max; return m.map((x, i) => x.ratio <= max ? i : -1).filter(i => i >= 0); };
+  const chosen = () => found().filter(i => !off.has(i));
+  const draw = () => {
+    const f = found(); grid.innerHTML = '';
+    for (const i of f) {
+      const cb = h('input', { type: 'checkbox', checked: off.has(i) ? undefined : '', 'aria-label': `${i + 1}페이지 지우기` }) as HTMLInputElement;
+      cb.addEventListener('change', () => { if (cb.checked) off.delete(i); else off.add(i); count(); });
+      grid.append(h('label', { class: 'blank-item' }, h('img', { src: m[i].thumb || '', alt: `${i + 1}페이지` }), h('span', {}, cb, ` ${i + 1}페이지`)));
+    }
+    count();
+  };
+  const count = () => {
+    const f = found(), c = chosen().length;
+    info.textContent = !f.length ? '이 기준으로는 빈 페이지가 없습니다.' : c >= n ? '모든 페이지를 지울 수는 없습니다. 몇 개를 빼세요.' : `${f.length}페이지를 찾았습니다. 체크한 ${c}페이지를 지웁니다.`;
+  };
+  sel.addEventListener('change', () => { localStorage.setItem('airpdf.blankLevel', sel.value); draw(); });
+  draw();
+  const r = await dialog({ title: '빈 페이지 지우기', wide: true, body: h('div', { class: 'form' },
+    h('label', { class: 'lbl' }, '기준'), sel, info, grid,
+    h('p', { class: 'hint' }, '지운 뒤에도 Ctrl+Z로 되돌릴 수 있습니다.')),
+    buttons: [{ label: '취소', value: false }, { label: '지우기', value: true, primary: true }] });
+  if (!r?.value) return;
+  const pick = chosen();
+  if (!pick.length) { toast('지울 페이지가 없습니다.'); return; }
+  if (pick.length >= n) { toast('모든 페이지를 지울 수는 없습니다.'); return; }
+  const ed = await app.pageEditor();
+  await ed.deletePages(pick.map(i => keys[i]));
+}
+/** 여러 파일 처리용: 열린 임시 문서에서 빈 페이지를 지우고 지운 수를 돌려준다 */
+export async function dropBlankPages(app: App, docId: number, level = 'normal'): Promise<number> {
+  const keys = await app.engine.call<number[]>('keys', [docId]);
+  const max = (BLANK_LEVELS.find(l => l.id === level) || BLANK_LEVELS[1]).max;
+  const m = await measurePages(app, docId, keys.length, () => {}, () => false);
+  const drop = keys.filter((_, i) => m[i].ratio <= max);
+  if (!drop.length || drop.length >= keys.length) return 0;
+  await app.engine.call('removePages', [docId, drop]);
+  return drop.length;
 }
