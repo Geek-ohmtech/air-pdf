@@ -1302,8 +1302,38 @@ export class PdfEngine {
     const [sx, sy] = Array.isArray(scale) ? scale : [scale, scale];
     const T: M6 = [sx, 0, 0, sy, ax - ax * sx + dx, ay - ay * sy + dy];
     const PT = mul(mul(pc.m, T), pc.inv);
+    const before = this.unionBounds(pc, objs);
     for (const o of objs) this.P.FPDFPageObj_Transform(o, PT[0], PT[1], PT[2], PT[3], PT[4], PT[5]);
-    this.touch(pc); return also.length ? { also } : true;
+    this.touch(pc);
+    // 다시 그릴 범위: 옮기기 전 자리 + 옮긴 뒤 자리 (화면 좌표)
+    const bounds = this.joinRects(before, this.unionBounds(pc, objs));
+    return also.length ? { also, bounds } : { bounds };
+  }
+  /** 객체들이 차지하는 화면 영역 (테두리·글자 번짐 여유 포함). 페이지에 직접 놓인 객체만 — 양식 안 객체가 섞이면 null(전체 다시 그리기) */
+  private unionBounds(pc: PageCtx, hs: number[]): Rect | null {
+    let L = Infinity, B = Infinity, R = -Infinity, T = -Infinity;
+    for (const o of hs) {
+      const b = this.objBounds(o); if (!b) continue;
+      L = Math.min(L, b[0]); B = Math.min(B, b[1]); R = Math.max(R, b[2]); T = Math.max(T, b[3]);
+    }
+    if (!isFinite(L)) return null;
+    const r = this.toDisp(pc, L, B, R, T), pad = 3;
+    return { x: r.x - pad, y: r.y - pad, w: r.w + pad * 2, h: r.h + pad * 2 };
+  }
+  private joinRects(a: Rect | null, b: Rect | null): Rect | null {
+    if (!a || !b) return a || b;
+    const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y);
+    return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y };
+  }
+  /** 바뀐 객체(새로 생긴 것·빠진 것)가 차지하는 화면 영역. 페이지 밖(양식 안)의 새 객체가 있으면 null */
+  changeBounds(docId: number, key: number, added: number[], removed: number[]): Rect | null {
+    const d = this.D(docId); const pc = this.pageByKey(d, key);
+    if (added.length) {
+      const on = new Set<number>(); const n = this.P.FPDFPage_CountObjects(pc.page);
+      for (let i = 0; i < n; i++) on.add(this.P.FPDFPage_GetObject(pc.page, i));
+      if (added.some(h => !on.has(h))) return null;
+    }
+    return this.unionBounds(pc, [...added, ...removed]);
   }
 
   /** 고른 객체들을 똑같이 복제한다(제자리에). 복제본 핸들을 added로 돌려주며, 옮기기는 뒤이어 transformObjs로 한다. */
@@ -2183,4 +2213,4 @@ export interface TextBoxSpec {
   x: number; y: number; w: number; minH?: number; text: string; font?: string; size: number; color: string; bold?: boolean;
   align?: 'left' | 'center' | 'right'; valign?: 'top' | 'middle'; border?: string; bw?: number; fill?: string; pad: number; lh?: number; g?: string;
 }
-export interface ObjChange { key: number; gen: number; removed: { h: number; idx: number }[]; added: { h: number; idx: number }[]; substituted: boolean; also?: number[] }
+export interface ObjChange { key: number; gen: number; removed: { h: number; idx: number }[]; added: { h: number; idx: number }[]; substituted: boolean; also?: number[]; /** 다시 그릴 화면 영역 (워커가 채움, 모르면 null) */ bounds?: Rect | null }

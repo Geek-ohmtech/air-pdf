@@ -12,8 +12,9 @@ import { builtinItems, ensureFont, fontCss, fontItem, loadSystemFonts, systemFon
 type Tab = 'edit' | 'annot' | 'page' | 'tools';
 type Tool = 'select' | 'editText' | 'addText' | 'textbox' | 'image' | 'sign' | 'table' | 'rect' | 'ellipse' | 'line' | 'free' | 'check' | 'redact' | 'mosaic'
   | 'aselect' | 'highlight' | 'underline' | 'strike' | 'note' | 'pen' | 'arect' | 'aellipse';
-interface ObjChange { key: number; gen: number; removed: { h: number; idx: number }[]; added: { h: number; idx: number }[]; substituted: boolean; also?: number[] }
-interface Entry { label: string; keys: number[]; undo: () => Promise<boolean | void>; redo: () => Promise<boolean | void>; structural?: boolean; dispose?: () => void }
+interface ObjChange { key: number; gen: number; removed: { h: number; idx: number }[]; added: { h: number; idx: number }[]; substituted: boolean; also?: number[]; bounds?: Rect | null }
+/** region: 되돌리기·다시 하기 때 다시 그릴 화면 영역(한 페이지짜리일 때). noPaint: 생김새는 그대로인 변경(묶기 등) */
+interface Entry { label: string; keys: number[]; undo: () => Promise<boolean | void>; redo: () => Promise<boolean | void>; structural?: boolean; dispose?: () => void; region?: Rect; noPaint?: boolean }
 type Sel = { kind: 'run'; page: number; key: number; run: TextRun } | { kind: 'obj'; page: number; key: number; obj: PageObjInfo } | { kind: 'annot'; page: number; key: number; annot: AnnotInfo };
 
 const ANNOT = { TEXT: 1, SQUARE: 5, CIRCLE: 6, HIGHLIGHT: 9, UNDERLINE: 10, STRIKEOUT: 12, INK: 15 };
@@ -397,9 +398,10 @@ export class Editor {
         const st: any = field === 'color' ? { color: v } : field === 'bold' ? { bold: v } : { italic: v };
         const label = field === 'color' ? '글자 색' : field === 'bold' ? '굵게' : '기울임';
         const res = await this.E.call<{ before: any[]; also?: number[] }>('setTextStyle', [id, key, run.objs, st]);
-        this.push({ label, keys: [key, ...(res.also || [])], undo: () => this.E.call('restoreTextStyle', [id, key, res.before]), redo: () => this.E.call('setTextStyle', [id, key, run.objs, st]) });
+        const region = this.grown([run.rect]);
+        this.push({ label, keys: [key, ...(res.also || [])], region, undo: () => this.E.call('restoreTextStyle', [id, key, res.before]), redo: () => this.E.call('setTextStyle', [id, key, run.objs, st]) });
         for (const k of res.also || []) this.changed(k);
-        this.changed(key);
+        this.changed(key, region);
         await this.reselectRun(page, run.objs[0]);
       } else if (field === 'underline') {
         const ch = await this.E.call<ObjChange>('underlineObjs', [id, key, run.objs, v]);
@@ -408,9 +410,11 @@ export class Editor {
       } else if (field === 'size') {
         const f = v / run.size; if (Math.abs(f - 1) < 0.001) return;
         const gen = await this.E.call<number>('pageGen', [id, key]), about = { ...run.origin };
-        await this.E.call('transformObjs', [id, key, gen, run.objs, 0, 0, f, about]);
-        this.push({ label: '글자 크기', keys: [key], undo: () => this.E.call('transformObjs', [id, key, gen, run.objs, 0, 0, 1 / f, about]), redo: () => this.E.call('transformObjs', [id, key, gen, run.objs, 0, 0, f, about]) });
-        this.changed(key);
+        const tr: any = await this.E.call('transformObjs', [id, key, gen, run.objs, 0, 0, f, about]);
+        const region = tr?.also?.length ? undefined : tr?.bounds || undefined;
+        this.push({ label: '글자 크기', keys: [key], region, undo: () => this.E.call('transformObjs', [id, key, gen, run.objs, 0, 0, 1 / f, about]), redo: () => this.E.call('transformObjs', [id, key, gen, run.objs, 0, 0, f, about]) });
+        for (const k of tr?.also || []) this.changed(k);
+        this.changed(key, region);
         await this.reselectRun(page, run.objs[0]);
       } else if (field === 'font') {
         const ch = await this.E.call<ObjChange>('editRun', [id, key, run.objs, run.text, { font: v }]);
@@ -447,9 +451,10 @@ export class Editor {
     const label = st.color ? '글자 색' : st.italic !== undefined ? '기울임' : '굵게';
     try {
       const res = await this.E.call<{ before: any[]; also?: number[] }>('setTextStyle', [id, key, objs, st]);
-      this.push({ label, keys: [key, ...(res.also || [])], undo: () => this.E.call('restoreTextStyle', [id, key, res.before]), redo: () => this.E.call('setTextStyle', [id, key, objs, st]) });
+      const region = this.grown(keep.map(q => (q as Extract<Sel, { kind: 'run' }>).run.rect));
+      this.push({ label, keys: [key, ...(res.also || [])], region, undo: () => this.E.call('restoreTextStyle', [id, key, res.before]), redo: () => this.E.call('setTextStyle', [id, key, objs, st]) });
       for (const k of res.also || []) this.changed(k);
-      this.changed(key);
+      this.changed(key, region);
       await this.reselectRuns(s.page, keep.map(q => (q as Extract<Sel, { kind: 'run' }>).run.objs[0]));
     } catch (e: any) { toast('바꾸지 못했습니다: ' + e.message); }
   }
@@ -467,10 +472,11 @@ export class Editor {
     const targets = this.allSel().filter(q => q.kind === 'run' && q.page === s.page) as Extract<Sel, { kind: 'run' }>[];
     const firsts: number[] = [];
     try {
-      const entries: { undo: () => any; redo: () => any }[] = []; const keys = new Set<number>();
+      const entries: { undo: () => any; redo: () => any }[] = []; const keys = new Set<number>(); const spans: (Rect | null | undefined)[] = [];
       for (const q of targets) {
         const ch = await this.E.call<ObjChange>('editRun', [id, q.key, q.run.objs, q.run.text, { font }]);
         keys.add(ch.key); for (const k of ch.also || []) keys.add(k);
+        spans.push(ch.also?.length ? null : ch.bounds);
         firsts.push(ch.added[0]?.h ?? q.run.objs[0]);
         entries.push({
           undo: async () => { await this.E.call('detach', [id, ch.key, ch.gen, ch.added]); await this.E.call('attach', [id, ch.key, ch.gen, ch.removed]); },
@@ -478,8 +484,9 @@ export class Editor {
         });
       }
       if (!entries.length) return;
-      this.pushGroup('글꼴 바꾸기', [...keys], entries);
-      for (const k of keys) this.changed(k);
+      const region = keys.size === 1 ? this.knownUnion(spans) : undefined;
+      this.pushGroup('글꼴 바꾸기', [...keys], entries, region);
+      for (const k of keys) this.changed(k, region);
       await this.reselectRuns(s.page, firsts);
     } catch (e: any) { toast('바꾸지 못했습니다: ' + e.message); }
   }
@@ -489,28 +496,30 @@ export class Editor {
     const id = this.doc.id;
     const targets = this.allSel().filter(q => q.kind === 'run' && q.page === s.page) as Extract<Sel, { kind: 'run' }>[];
     try {
-      const entries: { undo: () => any; redo: () => any }[] = []; const keys = new Set<number>(); const firsts: number[] = [];
+      const entries: { undo: () => any; redo: () => any }[] = []; const keys = new Set<number>(); const spans: (Rect | null | undefined)[] = []; const firsts: number[] = [];
       for (const q of targets) {
         firsts.push(q.run.objs[0]);
         const f = v / q.run.size; if (Math.abs(f - 1) < 0.001) continue;
         const gen = await this.E.call<number>('pageGen', [id, q.key]), about = { ...q.run.origin }, objs = q.run.objs;
-        await this.E.call('transformObjs', [id, q.key, gen, objs, 0, 0, f, about]);
-        keys.add(q.key);
+        const tr: any = await this.E.call('transformObjs', [id, q.key, gen, objs, 0, 0, f, about]);
+        keys.add(q.key); for (const k of tr?.also || []) keys.add(k);
+        spans.push(tr?.also?.length ? null : tr?.bounds);
         entries.push({
           undo: () => this.E.call('transformObjs', [id, q.key, gen, objs, 0, 0, 1 / f, about]),
           redo: () => this.E.call('transformObjs', [id, q.key, gen, objs, 0, 0, f, about]),
         });
       }
       if (!entries.length) return;
-      this.pushGroup('글자 크기', [...keys], entries);
-      for (const k of keys) this.changed(k);
+      const region = keys.size === 1 ? this.knownUnion(spans) : undefined;
+      this.pushGroup('글자 크기', [...keys], entries, region);
+      for (const k of keys) this.changed(k, region);
       await this.reselectRuns(s.page, firsts);
     } catch (e: any) { toast('바꾸지 못했습니다: ' + e.message); }
   }
   /** 여러 되돌리기 동작을 한 건으로 묶는다 */
-  private pushGroup(label: string, keys: number[], entries: { undo: () => any; redo: () => any }[]) {
+  private pushGroup(label: string, keys: number[], entries: { undo: () => any; redo: () => any }[], region?: Rect) {
     this.push({
-      label, keys: [...new Set(keys)],
+      label, keys: [...new Set(keys)], region,
       undo: async () => { for (let i = entries.length - 1; i >= 0; i--) await entries[i].undo(); return true; },
       redo: async () => { for (const e of entries) await e.redo(); return true; },
     });
@@ -521,20 +530,21 @@ export class Editor {
     const id = this.doc.id;
     const targets = this.allSel().filter(q => q.kind === 'run' && q.page === s.page) as Extract<Sel, { kind: 'run' }>[];
     try {
-      const entries: { undo: () => any; redo: () => any }[] = []; const keys = new Set<number>(); const firsts: number[] = [];
+      const entries: { undo: () => any; redo: () => any }[] = []; const keys = new Set<number>(); const spans: (Rect | null | undefined)[] = []; const firsts: number[] = [];
       for (const q of targets) {
         firsts.push(q.run.objs[0]);
         const ch = await this.E.call<ObjChange>('underlineObjs', [id, q.key, q.run.objs, on]);
         if (!ch.added.length && !ch.removed.length) continue;
-        keys.add(ch.key);
+        keys.add(ch.key); spans.push(ch.bounds);
         entries.push({
           undo: async () => { await this.E.call('detach', [id, ch.key, ch.gen, ch.added]); await this.E.call('attach', [id, ch.key, ch.gen, ch.removed]); },
           redo: async () => { await this.E.call('detach', [id, ch.key, ch.gen, ch.removed]); await this.E.call('attach', [id, ch.key, ch.gen, ch.added]); },
         });
       }
       if (!entries.length) return;
-      this.pushGroup(on ? '밑줄' : '밑줄 지우기', [...keys], entries);
-      for (const k of keys) this.changed(k);
+      const region = keys.size === 1 ? this.knownUnion(spans) : undefined;
+      this.pushGroup(on ? '밑줄' : '밑줄 지우기', [...keys], entries, region);
+      for (const k of keys) this.changed(k, region);
       await this.reselectRuns(s.page, firsts);
     } catch (e: any) { toast('바꾸지 못했습니다: ' + e.message); }
   }
@@ -559,10 +569,13 @@ export class Editor {
     const firsts = this.allSel().filter(q => q.kind === 'obj' && q.page === s.page).map(q => { const o = (q as Extract<Sel, { kind: 'obj' }>).obj; return (o.objs || [o.h])[0]; });
     const id = this.doc.id, key = s.key, objs = multi ? this.selObjs() : s.obj.objs || [s.obj.h];
     const before = await this.E.call<any[]>('setShapeStyle', [id, key, objs, st]);
-    this.push({ label: '도형 모양', keys: [key], undo: () => this.E.call('restoreShapeStyle', [id, key, before]), redo: () => this.E.call('setShapeStyle', [id, key, objs, st]) });
+    // 선이 굵어지면 바깥으로 번지므로 새 굵기만큼 넉넉히
+    const grow = Math.max(4, (st.width ?? this.props.width ?? 1) + 3);
+    const region = this.unionRect(this.allSel().filter(q => q.kind === 'obj' && q.page === s.page).map(q => { const r = this.rectOf(q); return { x: r.x - grow, y: r.y - grow, w: r.w + grow * 2, h: r.h + grow * 2 }; }));
+    this.push({ label: '도형 모양', keys: [key], region, undo: () => this.E.call('restoreShapeStyle', [id, key, before]), redo: () => this.E.call('setShapeStyle', [id, key, objs, st]) });
     if (st.stroke !== undefined) this.props.stroke = st.stroke || this.props.stroke;
     if (st.width !== undefined) this.props.width = st.width;
-    this.changed(key);
+    this.changed(key, region);
     if (multi) await this.reselectObjs(s.page, firsts); else await this.reselectObj(s.page, objs[0]);
   }
   /** 묶음(그룹)에 든 객체를 고르면 같은 묶음 전체를 함께 고른다 */
@@ -597,8 +610,8 @@ export class Editor {
     const gid = (Date.now() % 1e8) * 1000 + Math.floor(Math.random() * 1000);
     try {
       const res = await this.E.call<{ before: any[] }>('setGroup', [id, key, objs, gid]);
-      this.push({ label: '묶기', keys: [key], undo: () => this.E.call('restoreGroup', [id, key, res.before]), redo: () => this.E.call('setGroup', [id, key, objs, gid]) });
-      this.changed(key);
+      this.push({ label: '묶기', keys: [key], noPaint: true, undo: () => this.E.call('restoreGroup', [id, key, res.before]), redo: () => this.E.call('setGroup', [id, key, objs, gid]) });
+      this.refreshInfo(key);
       await this.reselectMixed(page, firsts);
       toast('글자·도형을 묶었습니다.');
     } catch (e: any) { toast('묶지 못했습니다: ' + e.message); }
@@ -610,8 +623,8 @@ export class Editor {
     const id = this.doc.id;
     try {
       const res = await this.E.call<{ before: any[] }>('setGroup', [id, key, objs, 0]);
-      this.push({ label: '묶기 풀기', keys: [key], undo: () => this.E.call('restoreGroup', [id, key, res.before]), redo: () => this.E.call('setGroup', [id, key, objs, 0]) });
-      this.changed(key);
+      this.push({ label: '묶기 풀기', keys: [key], noPaint: true, undo: () => this.E.call('restoreGroup', [id, key, res.before]), redo: () => this.E.call('setGroup', [id, key, objs, 0]) });
+      this.refreshInfo(key);
       await this.reselectMixed(page, firsts);
       toast('묶음을 풀었습니다.');
     } catch (e: any) { toast('풀지 못했습니다: ' + e.message); }
@@ -674,7 +687,7 @@ export class Editor {
         const back = [id, key, gen, objs, r0.x - r1.x, r0.y - r1.y, [1 / sc[0], 1 / sc[1]], { x: r1.x, y: r1.y }];
         const tr: any = await this.E.call('transformObjs', fwd);
         for (const k of tr?.also || []) this.changed(k);
-        this.push({ label: '크기 바꾸기', keys: [key], undo: () => this.E.call('transformObjs', back), redo: () => this.E.call('transformObjs', fwd) });
+        this.push({ label: '크기 바꾸기', keys: [key], region: tr?.also?.length ? undefined : this.unionRect([region, tr?.bounds]), undo: () => this.E.call('transformObjs', back), redo: () => this.E.call('transformObjs', fwd) });
         this.changed(key, region); await this.reselectObj(s.page, objs[0]);
       }
     } catch (e: any) { toast('크기를 바꾸지 못했습니다: ' + e.message); }
@@ -700,13 +713,21 @@ export class Editor {
     return r;
   }
   private now<T>(m: Map<number, T[] | Promise<T[]>>, page: number): T[] | null { const v = m.get(this.V.pages[page]?.key); return v && !(v instanceof Promise) ? v : null; }
+  /** 생김새는 그대로이고 속성(묶음 등)만 바뀐 페이지: 기억한 글자 줄·객체 정보만 버리고 다시 그리지는 않는다 */
+  private refreshInfo(key: number) {
+    this.runs.delete(key); this.objs.delete(key); this.annots.delete(key);
+    this.app.markDirty();
+    const i = this.V.pages.findIndex(p => p.key === key);
+    if (i >= 0) { this.getRuns(i); this.getObjs(i); }
+  }
   private changed(key: number, region?: Rect) {
     this.runs.delete(key); this.objs.delete(key); this.annots.delete(key);
     this.app.refreshPage(key, region); this.app.markDirty(); this.app.staleSearch();
     const i = this.V.pages.findIndex(p => p.key === key);
     const pe = this.V.pageEl(i); if (pe) this.paint(pe);
-    // 다음 수정·선택이 바로 되도록 글자 줄·객체 정보를 미리 다시 만들어 둔다 (첫 클릭 지연 없애기)
-    if (i >= 0) { this.getRuns(i); this.getObjs(i); }
+    // 다음 수정·선택이 바로 되도록 글자 줄·객체 정보를 미리 다시 만들어 둔다 (첫 클릭 지연 없애기).
+    // 다만 바뀐 화면이 먼저 그려지도록, 그리기가 끝난 뒤에 읽는다 (그 사이 누르면 그때 바로 읽는다)
+    if (i >= 0) this.V.whenIdle(1500).then(() => { if (this.V.pages[i]?.key === key) { this.getRuns(i); this.getObjs(i); } });
   }
 
   /* ───────────── 겹쳐 그리기 ───────────── */
@@ -884,6 +905,10 @@ export class Editor {
   private allSel(): Sel[] { return this.sel ? [this.sel, ...this.more] : []; }
   private rectOf(x: Sel): Rect { return x.kind === 'run' ? x.run.rect : x.kind === 'obj' ? x.obj.rect : x.annot.rect; }
   /** 여러 영역을 하나로 합친다 (부분 다시그리기 범위) */
+  /** 모두 알 때만 합친 영역 (하나라도 모르면 undefined → 페이지 전체를 다시 그린다) */
+  private knownUnion(rs: (Rect | null | undefined)[]): Rect | undefined { return rs.length && rs.every(r => !!r) ? this.unionRect(rs) : undefined; }
+  /** 글자 모양(굵게·기울임·색)처럼 자리는 그대로인 변경: 원래 영역을 넉넉히 */
+  private grown(rs: Rect[], k = 0.35): Rect | undefined { return this.unionRect(rs.map(r => { const g = Math.max(3, r.h * k); return { x: r.x - g, y: r.y - g, w: r.w + g * 2, h: r.h + g * 2 }; })); }
   private unionRect(rs: (Rect | null | undefined)[]): Rect | undefined {
     const v = rs.filter((r): r is Rect => !!r && r.w >= 0 && r.h >= 0);
     if (!v.length) return undefined;
@@ -1213,7 +1238,8 @@ export class Editor {
     to.push(e);
     this.sel = null;
     if (e.structural) { this.dropCaches(); await this.app.reloadPages(); }
-    for (const k of e.keys) this.changed(k);
+    if (e.noPaint) for (const k of e.keys) this.refreshInfo(k);
+    else for (const k of e.keys) this.changed(k, e.keys.length === 1 && !e.structural ? e.region : undefined);
     this.updateUndo(); this.renderProps(); this.refreshAnnotList();
     toast(`${dir === 'undo' ? '되돌림' : '다시 함'}: ${e.label}`, 1400);
   }
@@ -1227,8 +1253,10 @@ export class Editor {
   }
   private objEntry(label: string, ch: ObjChange, region?: Rect) {
     const id = this.doc.id;
+    // 엔진이 알려 준 바뀐 영역(옮기기 전·후 객체)과 합친다. 엔진이 모르면(null) 부른 쪽 영역만
+    if (ch.bounds) region = this.unionRect([region, ch.bounds]);
     this.push({
-      label, keys: [ch.key],
+      label, keys: [ch.key], region,
       undo: async () => { const a = await this.E.call('detach', [id, ch.key, ch.gen, ch.added]); const b = await this.E.call('attach', [id, ch.key, ch.gen, ch.removed]); return a !== false && b !== false; },
       redo: async () => { const a = await this.E.call('detach', [id, ch.key, ch.gen, ch.removed]); const b = await this.E.call('attach', [id, ch.key, ch.gen, ch.added]); return a !== false && b !== false; },
     });
@@ -1321,13 +1349,15 @@ export class Editor {
         const ch = await this.E.call<ObjChange>('editRun', [this.doc.id, key, run.objs, text]);
         if (hadU) {
           // 밑줄이 있던 글줄을 고쳤으면: 옛 밑줄을 지우고 새 글줄 폭에 맞춰 다시 긋는다 (한 번의 되돌리기로)
-          const entries = [this.objChange(ch)]; const keys = new Set<number>([ch.key]);
+          const entries = [this.objChange(ch)]; const keys = new Set<number>([ch.key]); const spans = [ch.bounds];
           const rm = await this.E.call<ObjChange>('removeObjs', [this.doc.id, key, hadU]);
-          entries.push(this.objChange(rm)); keys.add(rm.key);
+          entries.push(this.objChange(rm)); keys.add(rm.key); spans.push(rm.bounds);
+          this.runs.delete(key); // 새 글줄을 찾으려고 글자 줄 정보만 새로
           const nr = (await this.getRuns(page)).find(r => r.objs.includes(ch.added[0]?.h));
-          if (nr) { const ad = await this.E.call<ObjChange>('underlineObjs', [this.doc.id, key, nr.objs, true]); entries.push(this.objChange(ad)); keys.add(ad.key); }
-          this.pushGroup('글자 수정', [...keys], entries);
-          for (const k of keys) this.changed(k);
+          if (nr) { const ad = await this.E.call<ObjChange>('underlineObjs', [this.doc.id, key, nr.objs, true]); entries.push(this.objChange(ad)); keys.add(ad.key); spans.push(ad.bounds); }
+          const region = keys.size === 1 && !ch.also?.length ? this.knownUnion(spans) : undefined;
+          this.pushGroup('글자 수정', [...keys], entries, region);
+          for (const k of keys) this.changed(k, region);
         } else this.objEntry('글자 수정', ch);
         if (ch.substituted && !this.warnedSub) { this.warnedSub = true; toast('원래 글꼴에 없는 글자가 있어 그 줄은 Noto Sans KR 글꼴로 넣었습니다. 글자로 저장되어 검색·복사가 됩니다.', 5200); }
       } catch (e: any) { toast('글자를 고치지 못했습니다: ' + e.message); }
@@ -1450,6 +1480,7 @@ export class Editor {
 
   /* ───────────── 선택한 것 옮기기 / 크기 / 삭제 ───────────── */
   private selObjs(): number[] { return this.allSel().flatMap(s => s.kind === 'run' ? [...s.run.objs, ...(s.run.uobjs || [])] : s.kind === 'obj' ? (s.obj.objs || [s.obj.h]) : []); }
+  private nudgeRegion: Rect | undefined; private nudgeRegionKey = 0;
   private async moveSel(dx: number, dy: number, merge = false, defer = false) {
     const s = this.sel; if (!s || s.kind === 'annot') return;
     const id = this.doc.id, key = s.key, objs = this.selObjs();
@@ -1463,10 +1494,10 @@ export class Editor {
     const shift = (r: Rect) => { r.x += dx; r.y += dy; };
     for (const x of this.allSel()) shift(this.rectOf(x));
     if (merge && this.undoS.length && (this.undoS[this.undoS.length - 1] as any).nudgeKey === objs.join()) {
-      const last: any = this.undoS[this.undoS.length - 1]; last.dx += dx; last.dy += dy;
+      const last: any = this.undoS[this.undoS.length - 1]; last.dx += dx; last.dy += dy; last.region = last.region && this.unionRect([last.region, region]);
     } else {
       const entry: any = {
-        label: '옮기기', keys: [key], nudgeKey: objs.join(), dx, dy,
+        label: '옮기기', keys: [key], nudgeKey: objs.join(), dx, dy, region: tr?.also?.length ? undefined : region,
         undo: () => this.E.call('transformObjs', [id, key, gen, objs, -entry.dx, -entry.dy]),
         redo: () => this.E.call('transformObjs', [id, key, gen, objs, entry.dx, entry.dy]),
       };
@@ -1477,7 +1508,10 @@ export class Editor {
       // 방향키로 빠르게 옮길 때: 선택 상자는 바로 따라오게 하고(가벼움), 페이지 다시 그리기는 잠깐 멈춘 뒤 한 번만 한다
       this.paintPage(s.page);
       clearTimeout(this.nudgeRaster);
-      this.nudgeRaster = window.setTimeout(() => { this.changed(key, region); this.sel = keep; this.more = keepMore; this.paintPage(s.page); }, 120);
+      // 빠르게 여러 번 누르면 그동안 지나온 자리를 모두 합쳐 한 번에 다시 그린다 (마지막 한 칸만 그리면 앞 자리에 잔상이 남는다)
+      const all = this.nudgeRegion = this.nudgeRegion && this.nudgeRegionKey === key ? this.unionRect([this.nudgeRegion, region]) : region;
+      this.nudgeRegionKey = key;
+      this.nudgeRaster = window.setTimeout(() => { this.nudgeRegion = undefined; this.changed(key, all); this.sel = keep; this.more = keepMore; this.paintPage(s.page); }, 120);
     } else {
       this.changed(key, region);
       this.sel = keep; this.more = keepMore; this.paintPage(s.page);
@@ -1559,12 +1593,18 @@ export class Editor {
       .filter(m => m.objs.length && (Math.abs(m.dx) > 0.01 || Math.abs(m.dy) > 0.01));
     if (!moves.length) return;
     const gen = await this.E.call<number>('pageGen', [id, key]);
-    const apply = async (sign: number) => { for (const m of moves) await this.E.call('transformObjs', [id, key, gen, m.objs, sign * m.dx, sign * m.dy]); };
-    await apply(1);
+    const spans: (Rect | null)[] = []; const also = new Set<number>();
+    const apply = async (sign: number) => {
+      for (const m of moves) await this.E.call('transformObjs', [id, key, gen, m.objs, sign * m.dx, sign * m.dy]);
+    };
+    for (const m of moves) { const tr: any = await this.E.call('transformObjs', [id, key, gen, m.objs, m.dx, m.dy]); spans.push(tr?.bounds ?? null); for (const k of tr?.also || []) also.add(k); }
+    // 다시 그릴 범위: 옮긴 객체들의 전·후 자리 (양식에서 꺼낸 경우 등 모르면 전체)
+    const region = also.size ? undefined : this.knownUnion(spans);
     items.forEach((x, i) => { const r = this.rectOf(x); r.x += deltas[i].dx; r.y += deltas[i].dy; });
     const keep = this.sel, keepMore = this.more;
-    this.push({ label: '정렬', keys: [key], undo: () => apply(-1), redo: () => apply(1) });
-    this.changed(key); this.sel = keep; this.more = keepMore; this.paintPage(page); this.renderProps();
+    this.push({ label: '정렬', keys: [key], region, undo: () => apply(-1), redo: () => apply(1) });
+    for (const k of also) this.changed(k);
+    this.changed(key, region); this.sel = keep; this.more = keepMore; this.paintPage(page); this.renderProps();
   }
   /** 겹친 순서 바꾸기 (선택한 것 모두) */
   async arrange(how: 'front' | 'back' | 'forward' | 'backward') {

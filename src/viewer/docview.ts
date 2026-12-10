@@ -323,6 +323,15 @@ export class DocView {
     if (needFull || !region) this.schedule();
   }
   private patching = new Map<number, Promise<void>>();
+  /** 보이는 페이지 그리기가 다 끝날 때까지 기다린다 (미리 읽기·작은 그림처럼 급하지 않은 일을 그 뒤로 미루려고) */
+  async whenIdle(maxMs = 4000) {
+    const t0 = performance.now();
+    for (;;) {
+      await new Promise(r => setTimeout(r, 30));
+      if (!this.patching.size && !this.busy && !this.queue.some(j => j.kind !== 'thumb')) return;
+      if (performance.now() - t0 > maxMs) return;
+    }
+  }
   /** 방금 고친 영역이 화면에 다 그려질 때까지 기다린다 (끌기 미리보기를 깜빡임 없이 걷어내려고) */
   whenPainted(key: number): Promise<void> { return this.patching.get(key) || Promise.resolve(); }
   /** 바뀐 영역만 다시 래스터해 바탕·세밀 타일에 덧그린다 (전체 재렌더 대신) */
@@ -330,15 +339,26 @@ export class DocView {
     const idx = this.pages.findIndex(p => p.key === key); if (idx < 0) return;
     const pad = 2;
     const alive = () => this.ver(key) === ver && this.live.get(pe.index) === pe;
-    const renderInto = async (canvas: HTMLCanvasElement, s: number, ox: number, oy: number) => {
-      const rx = Math.max(0, (region.x - pad) * s), ry = Math.max(0, (region.y - pad) * s);
-      const rw = (region.w + pad * 2) * s, rh = (region.h + pad * 2) * s;
-      const r: any = await this.engine.call('render', [this.docId, idx, s, { x: rx, y: ry, w: rw, h: rh }]);
+    /**
+     * 영역 (x,y,w,h: 픽셀)을 배율 s로 다시 그려 canvas의 (ox,oy) 기준 자리에 덧그린다.
+     * PDFium은 그리는 범위 가장자리에 걸친 글자를 조금 다르게(번짐이 다르게) 그리므로, 둘레를 넉넉히 더 그린 뒤 안쪽만 붙인다
+     * (그러지 않으면 덧그린 경계에서 글자 획이 살짝 어긋나 보인다)
+     */
+    const patch = async (canvas: HTMLCanvasElement, s: number, x: number, y: number, w: number, h: number, ox: number, oy: number) => {
+      const m = Math.ceil(Math.max(24, 12 * s));
+      const x0 = Math.max(0, Math.floor(x)), y0 = Math.max(0, Math.floor(y)), x1 = Math.ceil(x + w), y1 = Math.ceil(y + h);
+      if (x1 <= x0 || y1 <= y0) return true;
+      const r: any = await this.engine.call('render', [this.docId, idx, s, { x: Math.max(0, x0 - m), y: Math.max(0, y0 - m), w: x1 - x0 + m * 2, h: y1 - y0 + m * 2 }]);
       if (!alive()) { r.bitmap?.close?.(); return false; }
       const bmp: ImageBitmap = r.bitmap || await createImageBitmap(new ImageData(r.data, r.width, r.height));
-      canvas.getContext('2d')!.drawImage(bmp, r.x - ox, r.y - oy); bmp.close();
+      // 실제로 그려진 범위(페이지 끝에서 잘릴 수 있다) 안에서 안쪽만
+      const sx = x0 - r.x, sy = y0 - r.y, sw = Math.min(x1 - x0, r.width - sx), sh = Math.min(y1 - y0, r.height - sy);
+      if (sw > 0 && sh > 0) canvas.getContext('2d')!.drawImage(bmp, sx, sy, sw, sh, x0 - ox, y0 - oy, sw, sh);
+      bmp.close();
       return true;
     };
+    const renderInto = (canvas: HTMLCanvasElement, s: number, ox: number, oy: number) =>
+      patch(canvas, s, (region.x - pad) * s, (region.y - pad) * s, (region.w + pad * 2) * s, (region.h + pad * 2) * s, ox, oy);
     try {
       // 1) 바탕(저해상도 전체)
       if (!(await renderInto(pe.base, scale, 0, 0))) return;
@@ -350,11 +370,7 @@ export class DocView {
         const ex0 = Math.max(0, (region.x - pad) * need), ey0 = Math.max(0, (region.y - pad) * need);
         const ex1 = ex0 + (region.w + pad * 2) * need, ey1 = ey0 + (region.h + pad * 2) * need;
         const ix0 = Math.max(ex0, dOx), iy0 = Math.max(ey0, dOy), ix1 = Math.min(ex1, dOx + dW), iy1 = Math.min(ey1, dOy + dH);
-        if (ix1 > ix0 + 0.5 && iy1 > iy0 + 0.5) {
-          const r: any = await this.engine.call('render', [this.docId, idx, need, { x: ix0, y: iy0, w: ix1 - ix0, h: iy1 - iy0 }]);
-          if (!alive()) { r.bitmap?.close?.(); }
-          else { const bmp: ImageBitmap = r.bitmap || await createImageBitmap(new ImageData(r.data, r.width, r.height)); pe.detail.getContext('2d')!.drawImage(bmp, r.x - dOx, r.y - dOy); bmp.close(); }
-        }
+        if (ix1 > ix0 + 0.5 && iy1 > iy0 + 0.5) await patch(pe.detail, need, ix0, iy0, ix1 - ix0, iy1 - iy0, dOx, dOy);
         if (alive()) pe.detailKey = `${key}:${ver}:${dp[2]}:${dp[3]}:${dp[4]}:${dp[5]}:${dp[6]}`;
       }
       // 캐시(스크롤로 나갔다 올 때 쓰는 그림)는 여기서 매번 통째로 복사하지 않는다 — 큰 배율에선 수십 MB라 느리다.

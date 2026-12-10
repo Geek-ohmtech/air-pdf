@@ -839,7 +839,17 @@ export class App {
     this.clearSearch();
     this.updateStatus();
   }
-  refreshPage(key: number, region?: Rect) { this.view.invalidate(key, region); this.sidebar.refreshThumb(key); }
+  refreshPage(key: number, region?: Rect) {
+    this.view.invalidate(key, region);
+    // 작은 그림은 화면 다시 그리기가 끝나고 손이 멈춘 뒤에 한 번만 (연달아 고칠 때 엔진을 붙잡지 않게)
+    this.thumbKeys.add(key);
+    clearTimeout(this.thumbTimer);
+    this.thumbTimer = window.setTimeout(() => this.view.whenIdle().then(() => {
+      const ks = [...this.thumbKeys]; this.thumbKeys.clear();
+      for (const k of ks) this.sidebar.refreshThumb(k);
+    }), 500);
+  }
+  private thumbKeys = new Set<number>(); private thumbTimer = 0;
 
   /** 편집 기능(페이지 다루기·되돌리기)을 보기 모드에서도 쓰기 위해 편집기를 불러 둔다 */
   async pageEditor(): Promise<Editor> {

@@ -77,6 +77,10 @@ self.onmessage = async (ev: MessageEvent) => {
     }
     if (typeof E[method] !== 'function') throw new Error('알 수 없는 작업: ' + method);
     const out = await E[method](...args);
+    // 객체를 바꾼 작업이면 바뀐 화면 영역을 함께 알려 준다 (그 부분만 다시 그리게)
+    if (out && typeof out === 'object' && Array.isArray(out.added) && Array.isArray(out.removed) && typeof out.key === 'number' && out.bounds === undefined) {
+      try { out.bounds = E.changeBounds(args[0], out.key, out.added.map((x: any) => x.h), out.removed.map((x: any) => x.h)); } catch { out.bounds = null; }
+    }
     const tr: Transferable[] = [];
     if (out instanceof Uint8Array) tr.push(out.buffer);
     else if (out && out.boxes instanceof Float32Array) tr.push(out.boxes.buffer);
