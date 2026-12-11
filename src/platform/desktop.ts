@@ -74,7 +74,12 @@ export function createDesktop(): Platform {
     async pickFolder() { const r = await open({ directory: true }); return typeof r === 'string' ? r : null; },
     async writeInFolder(dir, name, bytes) {
       const sep = dir.includes('\\') ? '\\' : '/';
-      const path = dir.replace(/[\\/]+$/, '') + sep + name.replace(/[\\/:*?"<>|]/g, '_');
+      const safe = name.replace(/[\\/:*?"<>|]/g, '_'), dot = safe.lastIndexOf('.');
+      const base = dot > 0 ? safe.slice(0, dot) : safe, ext = dot > 0 ? safe.slice(dot) : '';
+      const at = (k: number) => dir.replace(/[\\/]+$/, '') + sep + (k === 1 ? safe : `${base} (${k})${ext}`);
+      let k = 1; // 같은 이름의 파일이 이미 있으면 덮어쓰지 않고 (2), (3)…을 붙인다
+      while (k < 1000 && await invoke<boolean>('path_exists', { path: at(k) }).catch(() => false)) k++;
+      const path = at(k);
       await writePath(path, bytes); return path;
     },
     reveal(path) { revealItemInDir(path).catch(() => {}); },

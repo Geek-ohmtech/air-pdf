@@ -592,7 +592,7 @@ export class App {
   private async openOne(f: OpenedFile, unsaved: boolean) {
     if (f.path) { const ex = this.tabs.find(t => t.target?.path === f.path); if (ex) { await this.activate(ex); return; } }
     const t0 = performance.now();
-    let pw = '', tried = false, docId = 0;
+    let pw = f.password || '', tried = false, docId = 0;
     for (;;) {
       const r = await this.engine.call<{ docId?: number; error?: string }>('open', [f.bytes, pw]);
       if (r.docId) { docId = r.docId; break; }
@@ -607,7 +607,7 @@ export class App {
     const tab = await this.makeTab(docId, f.name, unsaved, unsaved ? null : f.path || f.handle ? { name: f.name, path: f.path, handle: f.handle } : null, f.bytes.length);
     if (f.path) this.addRecent(f.path);
     requestAnimationFrame(() => (window as any).__openMs = performance.now() - t0);
-    if (pw) toast('암호가 확인되었습니다. 저장 시 동일한 암호가 유지됩니다.');
+    if (pw && !f.password) toast('암호가 확인되었습니다. 저장 시 동일한 암호가 유지됩니다.');
     else if (tab.formType === 1) toast('입력 양식이 포함된 문서입니다. 입력란을 클릭하여 바로 입력할 수 있습니다.', 3600);
     else if (tab.formType >= 2) toast('XFA 양식은 입력을 지원하지 않습니다. 열람만 가능합니다.', 3600);
   }

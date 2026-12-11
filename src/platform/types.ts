@@ -1,5 +1,5 @@
 export interface RecentItem { path: string; at: number }
-export interface OpenedFile { name: string; bytes: Uint8Array; path?: string; handle?: any }
+export interface OpenedFile { name: string; bytes: Uint8Array; path?: string; handle?: any; /** 이미 아는 열기 암호 (암호 문서에서 뽑은 페이지를 새 탭으로 열 때) */ password?: string }
 export interface SavedTarget { name: string; path?: string; handle?: any }
 export type BatchMode = 'merge' | 'split' | 'to-images' | 'to-pdf' | 'batch' | 'printed';
 export interface Batch { mode: BatchMode | null; files: OpenedFile[] }

@@ -183,6 +183,12 @@ async fn read_file(path: String) -> Result<Response, String> {
     Ok(Response::new(bytes))
 }
 
+/// 폴더에 여러 파일을 저장할 때 같은 이름의 기존 파일을 덮어쓰지 않도록 확인한다
+#[tauri::command]
+fn path_exists(path: String) -> bool {
+    std::path::Path::new(&path).exists()
+}
+
 /// 본문은 저장할 바이트, 경로는 x-path 머리글. 임시 파일에 쓴 뒤 바꿔치기해서 도중에 실패해도 원본이 깨지지 않는다.
 #[tauri::command]
 async fn write_file(request: Request<'_>) -> Result<(), String> {
@@ -644,6 +650,7 @@ pub fn run() {
             initial_files,
             read_file,
             write_file,
+            path_exists,
             list_fonts,
             default_app_status,
             make_default_app,

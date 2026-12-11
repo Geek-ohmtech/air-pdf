@@ -1,9 +1,9 @@
 /** 문서 보정 화면: 모서리 맞추기 · 회전 · 보정 방식 선택 · 미리보기 */
-import { dialog, h, icon } from '../ui/dom.ts';
+import { busy, dialog, h, icon } from '../ui/dom.ts';
 import { detectQuad, mostlyGray, process, toCanvas, upscale, type Mode, type Quad } from './scan.ts';
 
 export interface ScanSource { name: string; canvas: HTMLCanvasElement }
-interface Item extends ScanSource { quad: Quad; mode: Mode; turn: number; deskew: boolean; clean: boolean; mark: boolean; oriented?: boolean; small?: HTMLCanvasElement }
+interface Item extends ScanSource { quad: Quad; mode: Mode; turn: number; deskew: boolean; clean: boolean; mark: boolean; oriented?: boolean; orientP?: Promise<void>; userTurned?: boolean; small?: HTMLCanvasElement }
 
 const MODES: [Mode, string, string][] = [
   ['color', '선명한 컬러', '용지 배경을 흰색으로, 그림자를 제거하고 색상은 유지합니다'],
@@ -66,8 +66,8 @@ export async function scanDialog(srcs: ScanSource[], o: { title?: string; ok?: s
       h('div', { class: 'scan-tools' },
         h('button', { class: 'btn sm', type: 'button', onclick: () => { x.quad = detectQuad(x.canvas); drawBefore(); schedule(); } }, icon('scan'), '자동 감지'),
         h('button', { class: 'btn sm', type: 'button', onclick: () => { const W = x.canvas.width, H = x.canvas.height; x.quad = [{ x: 0, y: 0 }, { x: W, y: 0 }, { x: W, y: H }, { x: 0, y: H }]; drawBefore(); schedule(); } }, '이미지 전체'),
-        h('button', { class: 'btn sm', type: 'button', title: '왼쪽으로 90° 회전', onclick: () => { x.turn = (x.turn + 270) % 360; schedule(); } }, icon('rotL')),
-        h('button', { class: 'btn sm', type: 'button', title: '오른쪽으로 90° 회전', onclick: () => { x.turn = (x.turn + 90) % 360; schedule(); } }, icon('rotR'))));
+        h('button', { class: 'btn sm', type: 'button', title: '왼쪽으로 90° 회전', onclick: () => { x.turn = (x.turn + 270) % 360; x.userTurned = true; schedule(); } }, icon('rotL')),
+        h('button', { class: 'btn sm', type: 'button', title: '오른쪽으로 90° 회전', onclick: () => { x.turn = (x.turn + 90) % 360; x.userTurned = true; schedule(); } }, icon('rotR'))));
   };
   const drawAfter = () => {
     const x = it(), sm = smallOf(x), k = sm.width / x.canvas.width;
@@ -95,14 +95,15 @@ export async function scanDialog(srcs: ScanSource[], o: { title?: string; ok?: s
     if (orient.checked && !it().oriented) autoOrient(it());
     drawBefore(); drawModes(); drawStrip(); drawAfter();
   };
-  const autoOrient = async (x: Item) => {
-    x.oriented = true; orientNote.textContent = '방향 확인 중…';
+  const autoOrient = (x: Item) => (x.orientP = orientOf(x));
+  const orientOf = async (x: Item) => {
+    x.oriented = true; if (x === it()) orientNote.textContent = '방향 확인 중…';
     try {
       const { detectOrientation } = await import('../editor/ocr.ts');
       const sm = smallOf(x), k = sm.width / x.canvas.width;
       const flat = process(sm, { quad: x.quad.map(p => ({ x: p.x * k, y: p.y * k })) as Quad, mode: 'none', mark: false });
       const deg = await detectOrientation(flat);
-      if (deg) { x.turn = deg; if (x === it()) schedule(); }
+      if (deg && !x.userTurned) { x.turn = deg; if (x === it()) schedule(); } // 직접 돌린 방향은 덮어쓰지 않는다
       if (x === it()) orientNote.textContent = deg ? `${deg}° 회전하여 방향을 보정했습니다` : '';
     } catch { if (x === it()) orientNote.textContent = ''; }
   };
@@ -126,9 +127,21 @@ export async function scanDialog(srcs: ScanSource[], o: { title?: string; ok?: s
   go(0);
   const r = await dialog({ title: o.title || '문서 보정', cls: 'scan', head: nav, body, buttons: [{ label: '취소', value: false }, { label: o.ok || '보정 적용', value: true, primary: true }] });
   if (!r?.value) return null;
-  if (orient.checked) for (const x of items) if (!x.oriented) await autoOrient(x);
-  // 실제 크기로 처리
-  return items.map(x => process(x.canvas, { quad: x.quad, mode: x.mode, deskew: x.deskew, turn: x.turn, clean: x.clean, mark: x.mark }));
+  // 창을 닫은 뒤에도 방향 확인·보정에 시간이 걸리므로 진행 상황을 보여 준다
+  const b = busy('보정하는 중…');
+  try {
+    if (orient.checked) for (const [i, x] of items.entries()) {
+      if (!x.oriented) autoOrient(x);
+      if (x.orientP) { b.set(items.length > 1 ? `방향 확인 중… ${i + 1}/${items.length}` : '방향 확인 중…'); await x.orientP; } // 진행 중이던 확인도 끝날 때까지 기다린다
+    }
+    const out: HTMLCanvasElement[] = [];
+    for (const [i, x] of items.entries()) {
+      b.set(items.length > 1 ? `보정하는 중… ${i + 1}/${items.length}` : '보정하는 중…');
+      await new Promise(r => setTimeout(r, 0)); // 화면이 멈춘 것처럼 보이지 않게 이미지마다 한 번 쉬어 간다
+      out.push(process(x.canvas, { quad: x.quad, mode: x.mode, deskew: x.deskew, turn: x.turn, clean: x.clean, mark: x.mark })); // 실제 크기로 처리
+    }
+    return out;
+  } finally { b.done(); }
 }
 
 /** 파일 → 보정용 캔버스 (사진 방향(EXIF)은 브라우저가 맞춰 준다) */

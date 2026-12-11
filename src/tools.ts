@@ -102,8 +102,10 @@ export async function imagesToPdf(app: App, files?: File[]) {
     if (opt.ocr) {
       const { ocrPages } = await import('./editor/ocr.ts');
       const keys = await app.engine.call<number[]>('keys', [docId]);
-      const r = await ocrPages(app.engine, docId, keys.map((key, index) => ({ index, key })), { progress: m => b.set(m) });
-      ocrMsg = r.words ? ` 단어 ${r.words}개를 인식했으며, 검색(Ctrl+F)할 수 있습니다.` : ' 인식된 텍스트가 없습니다.';
+      try { // 텍스트 인식에 실패해도 만든 PDF는 그대로 연다
+        const r = await ocrPages(app.engine, docId, keys.map((key, index) => ({ index, key })), { progress: m => b.set(m) });
+        ocrMsg = r.words ? ` 단어 ${r.words}개를 인식했으며, 검색(Ctrl+F)할 수 있습니다.` : ' 인식된 텍스트가 없습니다.';
+      } catch (e: any) { ocrMsg = ` (텍스트 인식에 실패했습니다: ${e?.message || e})`; }
     }
     b.done();
     const base = files.length === 1 ? files[0].name.replace(/\.[^.]+$/, '') : `이미지 ${n}개`;
@@ -131,18 +133,32 @@ export async function insertImagePages(app: App, at: number, files: File[]) {
   return keys;
 }
 
-/** "1-3, 5, 8-" → 묶음 목록 (0부터). 끝을 비우면 마지막 페이지까지 */
-export function parseRanges(text: string, n: number): number[][] | null {
+/** 범위 글을 낱개 조각으로: 전각 숫자·여러 줄표·물결은 '-'로, "1 - 3"처럼 띄어 쓴 범위는 붙인다 */
+function rangeParts(text: string) {
+  return text.normalize('NFKC').replace(/[‐‑‒–—―~～]/g, '-').replace(/\s*-\s*/g, '-').split(/[,;\s]+/).filter(Boolean);
+}
+/** 형식만 맞는지 (페이지 수와 무관) */
+export function rangeSyntaxOk(text: string) {
+  const parts = rangeParts(text);
+  return parts.length > 0 && parts.every(p => { const m = /^(\d*)(-)?(\d*)$/.exec(p); return !!m && !!(m[1] || m[3]); });
+}
+/** "1-3, 5, 8-" → 묶음 목록 (0부터). 끝을 비우면 마지막 페이지까지. 전체가 범위 밖인 조각은 skipped에 모은다 */
+export function parseRanges(text: string, n: number, skipped?: string[]): number[][] | null {
+  if (!rangeSyntaxOk(text)) return null;
   const out: number[][] = [];
-  for (const part of text.split(/[,;\s]+/).filter(Boolean)) {
-    const m = /^(\d*)(?:(-|~)(\d*))?$/.exec(part); if (!m || (!m[1] && !m[3])) return null;
+  for (const part of rangeParts(text)) {
+    const m = /^(\d*)(-)?(\d*)$/.exec(part)!;
     const a = m[1] ? +m[1] : 1, z = m[2] ? (m[3] ? +m[3] : n) : a;
+    const lo = Math.max(1, Math.min(a, z)), hi = Math.min(n, Math.max(a, z)); // 페이지 수로 먼저 잘라 큰 수에도 멈추지 않게
+    if (lo > hi || (m[2] && !m[3] && a > n)) { skipped?.push(part); continue; }
     const g: number[] = [];
-    for (let i = Math.min(a, z); i <= Math.max(a, z); i++) if (i >= 1 && i <= n) g.push(i - 1);
-    if (g.length) out.push(g);
+    for (let i = lo; i <= hi; i++) g.push(i - 1);
+    out.push(g);
   }
   return out.length ? out : null;
 }
+/** 범위 밖이라 뺀 조각 안내 */
+const skippedNote = (skipped: string[], n: number) => skipped.length ? ` 범위를 벗어난 ${skipped.join(', ')}은(는) 제외했습니다 (전체 ${n}페이지).` : '';
 const stem = (name: string) => name.replace(/\.[^.]+$/, '');
 const pad = (i: number, n: number) => String(i).padStart(String(n).length, '0');
 
@@ -165,8 +181,23 @@ export function applyRule(rule: NameRule, c: { name: string; pages: number[]; in
 }
 /** 같은 이름이 겹치면 뒤에 (2), (3) */
 export function dedupe(names: string[]): string[] {
-  const seen = new Map<string, number>();
-  return names.map(n => { const k = n.toLowerCase(), c = (seen.get(k) || 0) + 1; seen.set(k, c); return c === 1 ? n : `${n} (${c})`; });
+  const used = new Set<string>(), next = new Map<string, number>();
+  return names.map(n => {
+    let k = n.toLowerCase(), c = next.get(k) || 1, out = n;
+    while (used.has(out.toLowerCase())) out = `${n} (${++c})`; // 만든 이름도 기억해 ['a','a','a (2)']가 겹치지 않게
+    next.set(k, c); used.add(out.toLowerCase()); return out;
+  });
+}
+/** 확장자가 붙은 파일 이름 목록에서 겹치는 이름에 (2), (3)… (확장자 앞에) */
+export function dedupeFiles<T extends { name: string }>(files: T[]): T[] {
+  const used = new Set<string>();
+  return files.map(f => {
+    const d = f.name.lastIndexOf('.'), base = d > 0 ? f.name.slice(0, d) : f.name, ext = d > 0 ? f.name.slice(d) : '';
+    let name = f.name, c = 1;
+    while (used.has(name.toLowerCase())) name = `${base} (${++c})${ext}`;
+    used.add(name.toLowerCase());
+    return name === f.name ? f : { ...f, name };
+  });
 }
 /** 이름 규칙 입력칸 + 미리 보기. preview(rule)는 예시 이름들(확장자 포함)과 전체 개수를 돌려준다 */
 function nameRuleBox(app: App, preview: (rule: NameRule) => { names: string[]; count: number }) {
@@ -199,9 +230,10 @@ function nameRuleBox(app: App, preview: (rule: NameRule) => { names: string[]; c
 }
 
 /** 파일 여러 개 저장: 데스크톱은 폴더를 선택해 그 안에, 웹은 ZIP 하나로 */
-export async function saveMany(app: App, files: { name: string; data: Uint8Array }[], zipName: string, kind: 'pdf' | 'png' | 'jpg') {
+export async function saveMany(app: App, files: { name: string; data: Uint8Array }[], zipName: string, kind: 'pdf' | 'png' | 'jpg', note = '') {
   if (!files.length) return;
-  if (files.length === 1) { const t = await app.platform.saveAs(files[0].name, files[0].data, kind); if (t) toast(`“${t.name}” 파일로 저장했습니다.`); return; }
+  files = dedupeFiles(files);
+  if (files.length === 1) { const t = await app.platform.saveAs(files[0].name, files[0].data, kind); if (t) toast(`“${t.name}” 파일로 저장했습니다.${note}`, note ? 5000 : undefined); return; }
   const P = app.platform;
   if (P.pickFolder && P.writeInFolder) {
     const dir = await P.pickFolder(); if (!dir) return;
@@ -209,11 +241,11 @@ export async function saveMany(app: App, files: { name: string; data: Uint8Array
     try { for (const [i, f] of files.entries()) { b.set(`저장하는 중… ${i + 1}/${files.length}`); last = await P.writeInFolder(dir, f.name, f.data); } }
     catch (e: any) { toast('저장에 실패했습니다: ' + e.message); return; }
     finally { b.done(); }
-    toast(`${files.length}개 파일을 폴더에 저장했습니다.`, 4000, P.reveal ? { label: '폴더 열기', run: () => P.reveal!(last) } : undefined);
+    toast(`${files.length}개 파일을 폴더에 저장했습니다.${note}`, note ? 5000 : 4000, P.reveal ? { label: '폴더 열기', run: () => P.reveal!(last) } : undefined);
     return;
   }
   const t = await P.saveAs(zipName, makeZip(files), 'zip');
-  if (t) toast(`${files.length}개 파일을 “${t.name}” 파일로 압축하여 저장했습니다.`);
+  if (t) toast(`${files.length}개 파일을 “${t.name}” 파일로 압축하여 저장했습니다.${note}`, note ? 5000 : undefined);
 }
 
 /** 엔진에 잠깐 여는 PDF (암호가 있으면 묻는다). 다 쓰면 close */
@@ -257,13 +289,14 @@ export async function exportImages(app: App) {
   const r = await dialog({ title: '이미지로 내보내기', body: h('div', { class: 'form' }, h('label', { class: 'lbl' }, '범위'), range, custom, ...fd.nodes, h('p', { class: 'hint' }, manyHint(app))), buttons: [{ label: '취소', value: false }, { label: '내보내기', value: true, primary: true }], collect: () => ({ range: range.value, custom: custom.value, fmt: fd.fmt.value, dpi: +fd.dpi.value }) });
   if (!r?.value) return;
   const o = r.data;
-  let pages: number[] = [];
+  let pages: number[] = [], note = '';
   if (o.range === 'cur') pages = [cur];
   else if (o.range === 'all') pages = [...Array(n).keys()];
   else if (o.range === 'picked') pages = app.view.pages.map((p, i) => app.sidebar.selected.has(p.key) ? i : -1).filter(i => i >= 0);
   else {
-    const g = parseRanges(String(o.custom), n);
-    if (!g) { toast('페이지 번호 형식이 올바르지 않습니다. 예: 1-3, 5'); return; }
+    const skipped: string[] = []; const g = parseRanges(String(o.custom), n, skipped);
+    if (!g) { toast(rangeSyntaxOk(String(o.custom)) ? `지정한 페이지가 문서에 없습니다 (전체 ${n}페이지).` : '페이지 번호 형식이 올바르지 않습니다. 예: 1-3, 5'); return; }
+    note = skippedNote(skipped, n);
     pages = [...new Set(g.flat())];
   }
   const b = busy('이미지로 변환하는 중…');
@@ -276,7 +309,7 @@ export async function exportImages(app: App) {
     }
   } catch (e: any) { toast('내보내기에 실패했습니다: ' + e.message); return; }
   finally { b.done(); }
-  await saveMany(app, files, `${base}_이미지${files.length}개.zip`, o.fmt);
+  await saveMany(app, files, `${base}_이미지${files.length}개.zip`, o.fmt, note);
 }
 
 /** 페이지 추출: 고른 페이지를 한 장씩 따로(또는 한 파일로) 새 PDF로. 파일 이름은 규칙대로 */
@@ -289,10 +322,10 @@ export async function extractPages(app: App) {
   const range = h('select', { class: 'field' }, h('option', { value: 'sel' }, selLabel), h('option', { value: 'all', selected: sel.length === 1 && n > 1 ? '' : undefined }, `모든 페이지 (${n}페이지)`), h('option', { value: 'custom' }, '페이지 번호 지정'));
   const custom = h('input', { class: 'field', placeholder: '예: 1-3, 5, 8-', hidden: true }) as HTMLInputElement;
   const mode = h('select', { class: 'field' }, h('option', { value: 'each' }, '페이지별 — 페이지마다 개별 파일'), h('option', { value: 'one' }, '하나의 파일로 저장'));
-  const pagesOf = (): number[] | null => {
+  const pagesOf = (skipped?: string[]): number[] | null => {
     if (range.value === 'sel') return sel;
     if (range.value === 'all') return [...Array(n).keys()];
-    const g = parseRanges(custom.value, n); return g ? [...new Set(g.flat())].sort((a, b) => a - b) : null;
+    const g = parseRanges(custom.value, n, skipped); return g ? [...new Set(g.flat())].sort((a, b) => a - b) : null;
   };
   const groupsOf = (p: number[]) => mode.value === 'one' ? [p] : p.map(i => [i]);
   const rule = nameRuleBox(app, r => {
@@ -313,8 +346,8 @@ export async function extractPages(app: App) {
     h('p', { class: 'hint' }, '원본은 유지하고 새 PDF를 생성합니다. ' + manyHint(app))),
     buttons: [{ label: '취소', value: false }, { label: '추출', value: true, primary: true }] });
   if (!r?.value) return;
-  const pages = pagesOf();
-  if (!pages || !pages.length) { toast('페이지 번호 형식이 올바르지 않습니다. 예: 1-3, 5, 8-'); return; }
+  const skipped: string[] = [], pages = pagesOf(skipped);
+  if (!pages || !pages.length) { toast(range.value === 'custom' && rangeSyntaxOk(custom.value) ? `지정한 페이지가 문서에 없습니다 (전체 ${n}페이지).` : '페이지 번호 형식이 올바르지 않습니다. 예: 1-3, 5, 8-'); return; }
   rule.remember();
   const groups = groupsOf(pages), R = rule.get();
   const names = dedupe(groups.map((g, i) => applyRule(R, { name: d.name, pages: g, index: i, count: groups.length, total: n })));
@@ -327,7 +360,7 @@ export async function extractPages(app: App) {
     }
   } catch (e: any) { toast('추출에 실패했습니다: ' + e.message); return; }
   finally { b.done(); }
-  await saveMany(app, files, `${stem(d.name)}_추출${files.length}개.zip`, 'pdf');
+  await saveMany(app, files, `${stem(d.name)}_추출${files.length}개.zip`, 'pdf', skippedNote(skipped, n));
 }
 
 /** 탐색기 메뉴: PDF 여러 개의 모든 페이지를 그림으로 */
@@ -384,10 +417,12 @@ export async function splitPdf(app: App, src?: OpenedFile[]) {
   if (!r?.value) return;
   const o = r.data, R = rule.get();
   rule.remember();
-  const out: { name: string; data: Uint8Array }[] = [];
+  if (o.how === 'ranges' && !rangeSyntaxOk(o.ranges)) { toast('페이지 번호 형식이 올바르지 않습니다. 예: 1-3, 4-10, 11-'); return; }
+  const out: { name: string; data: Uint8Array }[] = [], notes: string[] = [];
   const cut = async (id: number, name: string, n: number) => {
-    const groups = groupsFor(n, o.how, o.every, o.ranges);
-    if (!groups) { toast('페이지 번호 형식이 올바르지 않습니다. 예: 1-3, 4-10, 11-'); return false; }
+    const skipped: string[] = [], groups = o.how === 'ranges' ? parseRanges(o.ranges, n, skipped) : groupsFor(n, o.how, o.every, o.ranges);
+    if (!groups || !groups.length) { notes.push(`“${name}”: 지정한 범위의 페이지가 없어 제외했습니다 (전체 ${n}페이지)`); return; }
+    if (skipped.length) notes.push(`“${name}”: ${skipped.join(', ')} 범위는 페이지가 없어 제외했습니다 (전체 ${n}페이지)`);
     const names = dedupe(groups.map((g, i) => applyRule(R, { name, pages: g, index: i, count: groups.length, total: n })));
     const b = busy('분할하는 중…');
     try {
@@ -395,23 +430,24 @@ export async function splitPdf(app: App, src?: OpenedFile[]) {
         b.set(`분할하는 중… ${gi + 1}/${groups.length}`);
         out.push({ name: names[gi] + '.pdf', data: await app.engine.call<Uint8Array>('extract', [id, g]) });
       }
-    } finally { b.done(); }
-    return true;
+    } catch (e: any) { notes.push(`“${name}”: 분할에 실패했습니다 (${e?.message || e})`); }
+    finally { b.done(); }
   };
-  if (!src) { if (!await cut(d!.id, d!.name, d!.info.pageCount)) return; }
+  if (!src) await cut(d!.id, d!.name, d!.info.pageCount);
   else for (const f of src) {
     const id = await openTemp(app, f); if (!id) continue;
-    try { if (!await cut(id, f.name, (await app.engine.call<any>('info', [id])).pageCount)) return; }
+    try { await cut(id, f.name, (await app.engine.call<any>('info', [id])).pageCount); }
+    catch (e: any) { notes.push(`“${f.name}”: ${e?.message || e}`); }
     finally { app.engine.call('close', [id]); }
   }
+  const note = notes.length ? ' ' + notes.join(' · ') + '.' : '';
+  if (!out.length) { if (notes.length) toast(notes.join(' · ') + '.', 6000); return; }
   if (out.length === 1 && !src) { // 한 파일이면 바로 새 탭으로 보여 준다
-    await app.openFiles([{ name: out[0].name, bytes: out[0].data }], true);
-    toast('추출한 페이지를 새 탭으로 열었습니다. Ctrl+S로 저장하세요.'); return;
+    await app.openFiles([{ name: out[0].name, bytes: out[0].data, password: await app.engine.call<string>('docPassword', [d!.id]) }], true);
+    toast('추출한 페이지를 새 탭으로 열었습니다. Ctrl+S로 저장하세요.' + note, note ? 6000 : undefined); return;
   }
-  // 여러 PDF를 한꺼번에 나누면 이름이 겹칠 수 있다
-  const finalNames = dedupe(out.map(f => f.name.replace(/\.pdf$/, '')));
-  out.forEach((f, i) => { f.name = finalNames[i] + '.pdf'; });
-  await saveMany(app, out, `${src?.length === 1 ? stem(src[0].name) : d && !src ? stem(d.name) : 'PDF'}_분할${out.length}개.zip`, 'pdf');
+  // 여러 PDF를 한꺼번에 나누면 이름이 겹칠 수 있다 (saveMany가 (2), (3)…을 붙인다)
+  await saveMany(app, out, `${src?.length === 1 ? stem(src[0].name) : d && !src ? stem(d.name) : 'PDF'}_분할${out.length}개.zip`, 'pdf', note);
 }
 
 /** PDF 여러 개 합치기 → 새 탭. 순서를 바꿀 수 있다 */
@@ -434,24 +470,24 @@ export async function mergeFiles(app: App, src?: OpenedFile[]) {
   if (!r?.value || list.length < 1) return;
   const docId = await app.engine.call<number>('createDoc');
   const b = busy('병합하는 중…');
-  let at = 0, used = 0;
+  let at = 0, used = 0, first = '';
   try {
     for (const [i, f] of list.entries()) {
       b.set(`병합하는 중… ${i + 1}/${list.length}`);
       let pw = '', res: { keys?: number[]; error?: string };
       for (;;) {
-        res = await app.engine.call('importPdf', [docId, f.bytes, pw, at]);
+        res = await app.engine.call<{ keys?: number[]; error?: string }>('importPdf', [docId, f.bytes, pw, at]).catch(() => ({ error: 'format' }));
         if (res.error !== 'password') break;
         b.done();
         const v = await promptBox('암호로 보호된 문서', `“${f.name}” 문서의 암호를 입력하세요.`, '', { type: 'password', ok: '확인', error: pw ? '암호가 올바르지 않습니다.' : undefined });
         b.show('병합하는 중…');
         if (v === null) break; pw = v;
       }
-      if (res.keys) { at += res.keys.length; used++; } else if (res.error !== 'password') toast(`“${f.name}” 파일은 읽을 수 없어 제외했습니다.`);
+      if (res.keys) { at += res.keys.length; used++; first ||= f.name; } else if (res.error !== 'password') toast(`“${f.name}” 파일은 읽을 수 없어 제외했습니다.`);
     }
   } finally { b.done(); }
   if (!at) { app.engine.call('close', [docId]); return; }
-  await app.addTab(docId, `${stem(list[0].name)} 외 ${used - 1}개 병합.pdf`, true);
+  await app.addTab(docId, used > 1 ? `${stem(first)} 외 ${used - 1}개 병합.pdf` : `${stem(first)}_병합.pdf`, true);
   toast(`${used}개 문서, ${at}페이지를 병합했습니다. Ctrl+S로 저장하세요.`);
 }
 
@@ -500,20 +536,26 @@ export async function compressPdf(app: App) {
       for (let i = 0; i < COMPRESS_LADDER.length; i++) {
         const [dpi, q] = COMPRESS_LADDER[i];
         const cur = await run(dpi, q, ` (${i + 1}/${COMPRESS_LADDER.length}단계)`);
+        const gain = res ? res.after - cur.after : Infinity;
         if (!res || cur.after < res.after) res = cur;
         if (cur.after <= limit) { res = cur; break; }
+        if (gain < res.after * 0.02 && i > 1) break; // 더 낮춰도 거의 줄지 않으면 남은 단계는 건너뛴다
       }
       if (res.after > limit) targetNote = `목표 크기 ${opt.mb}MB에 도달하지 못했습니다. 최대로 압축한 결과입니다. (텍스트 위주의 페이지가 많으면 이미지 압축만으로는 크기가 더 줄어들지 않습니다)`;
     }
   } catch (e: any) { b.done(); toast('압축에 실패했습니다: ' + e.message); return; }
   b.done();
 
-  const mb = mbStr, pct = Math.round((1 - res.after / res.before) * 100);
-  if (res.after >= res.before * 0.97 && !targetNote) {
-    await dialog({ title: 'PDF 압축', body: `압축할 이미지가 없습니다 (${mb(res.before)}). 이미지가 이미 작거나 텍스트 위주의 문서입니다.`, buttons: [{ label: '확인', value: true, primary: true }] });
+  // 비교 기준은 지금 파일 크기 (편집하지 않았다면 열 때의 원본 크기). 다시 저장만 해도 커지는 PDF가 있어 엔진의 before만 믿지 않는다
+  const before = !d.dirty && d.size ? d.size : res.before;
+  const mb = mbStr, pct = Math.round((1 - res.after / before) * 100);
+  if (res.after >= before * 0.97) {
+    await dialog({ title: 'PDF 압축', body: res.after > before
+      ? `압축해도 파일 크기가 줄어들지 않습니다 (현재 ${mb(before)}, 압축 시 ${mb(res.after)}). 이미 최적화된 문서이므로 원본을 그대로 사용하세요.`
+      : `압축할 이미지가 없습니다 (${mb(before)}). 이미지가 이미 작거나 텍스트 위주의 문서입니다.`, buttons: [{ label: '확인', value: true, primary: true }] });
     return;
   }
-  const choice = await dialog({ title: 'PDF 압축', body: h('div', { class: 'form' }, h('p', { class: 'big-num' }, `${mb(res.before)} → ${mb(res.after)}`), h('p', {}, `크기가 ${pct}% 감소했습니다. 이미지 ${res.images}개를 다시 저장했습니다.`), targetNote ? h('p', { class: 'hint' }, targetNote) : null), buttons: [{ label: '닫기', value: 'close' }, { label: '새 탭으로 열기', value: 'tab' }, { label: '압축된 파일 저장…', value: 'save', primary: true }] });
+  const choice = await dialog({ title: 'PDF 압축', body: h('div', { class: 'form' }, h('p', { class: 'big-num' }, `${mb(before)} → ${mb(res.after)}`), h('p', {}, `크기가 ${pct}% 감소했습니다. 이미지 ${res.images}개를 다시 저장했습니다.`), targetNote ? h('p', { class: 'hint' }, targetNote) : null), buttons: [{ label: '닫기', value: 'close' }, { label: '새 탭으로 열기', value: 'tab' }, { label: '압축된 파일 저장…', value: 'save', primary: true }] });
   if (!choice || choice.value === 'close') return;
   const name = d.name.replace(/\.pdf$/i, '') + '_압축.pdf';
   if (choice.value === 'save') { const t = await app.platform.saveAs(name, res.bytes, 'pdf'); if (t) toast(`“${t.name}” 파일로 저장했습니다 (${mb(res.after)}).`); }
@@ -564,7 +606,7 @@ export async function batchProcess(app: App, src?: OpenedFile[]) {
   const sc = await import('./scan/scan.ts'), ocr = await import('./editor/ocr.ts');
   const b = busy('준비하는 중…');
   let cancelled = false;
-  document.querySelector('.busy-card')?.append(h('button', { class: 'btn sm', type: 'button', onclick: () => { cancelled = true; b.set('현재 파일 처리 후 중지합니다…'); } }, '중지'));
+  document.querySelector('.busy-card')?.append(h('button', { class: 'btn sm', type: 'button', onclick: () => { cancelled = true; b.set('중지하는 중… (처리 중이던 파일은 저장하지 않습니다)'); } }, '중지'));
   const outs: { name: string; data: Uint8Array }[] = [], fails: string[] = [];
   let saved = 0, lastPath = '';
   try {
@@ -572,20 +614,22 @@ export async function batchProcess(app: App, src?: OpenedFile[]) {
       if (cancelled) break;
       const tag = `(${fi + 1}/${list.length}) ${f.name}`;
       b.set(`${tag} 여는 중…`);
-      const id = await openTemp(app, f); if (!id) { fails.push(f.name); continue; }
+      const id = await openTemp(app, f).catch(() => null); if (!id) { fails.push(f.name); continue; }
       try {
         const keys = await app.engine.call<number[]>('keys', [id]);
         const scanned: { index: number; key: number }[] = [];
         for (const [i, key] of keys.entries()) {
           if (cancelled) break;
           const pg = `${tag} · ${i + 1}/${keys.length}페이지`;
+          // 텍스트가 있는 페이지(전자 문서, 이미 OCR된 스캔)는 이미지로 바꾸면 텍스트가 사라지므로 보정하지 않는다
+          const text = await app.engine.call<boolean>('hasText', [id, i]);
           const raw = opts.correct || opts.orient ? await app.engine.call<{ data: Uint8ClampedArray; width: number; height: number } | null>('pageImage', [id, key]) : null;
           let c: HTMLCanvasElement | null = null;
           if (raw) { c = document.createElement('canvas'); c.width = raw.width; c.height = raw.height; c.getContext('2d')!.putImageData(new ImageData(raw.data as any, raw.width, raw.height), 0, 0); c = sc.toCanvas(c, 3000); }
           else if (opts.orient) { const rr: any = await app.engine.call('render', [id, i, 110 / 72, undefined, false, false]); c = document.createElement('canvas'); c.width = rr.width; c.height = rr.height; c.getContext('2d')!.drawImage(rr.bitmap, 0, 0); rr.bitmap.close(); }
           let deg: 0 | 90 | 180 | 270 = 0;
           if (opts.orient && c) { b.set(`${pg} 방향 확인 중…`); deg = await ocr.detectOrientation(c); }
-          if (opts.correct && raw && c) {
+          if (opts.correct && raw && c && !text) {
             b.set(`${pg} 보정 중…`);
             const big = sc.upscale(c);
             const m = opts.mode === 'auto' ? (sc.mostlyGray(big) ? 'gray' : 'color') : opts.mode;
@@ -593,16 +637,21 @@ export async function batchProcess(app: App, src?: OpenedFile[]) {
             const bytes = new Uint8Array(await (await sc.toBlob(out, 'color')).arrayBuffer());
             await app.engine.call('replaceWithImage', [id, key, { bytes, kind: 'jpg', iw: out.width, ih: out.height }]);
           } else if (deg) await app.engine.call('rotatePage', [id, key, deg / 90]);
-          if (opts.ocr && !(await app.engine.call<boolean>('hasText', [id, i]))) scanned.push({ index: i, key });
+          if (opts.ocr && !text) scanned.push({ index: i, key });
         }
-        if (opts.ocr && scanned.length && !cancelled) await ocr.ocrPages(app.engine, id, scanned, { progress: m => b.set(`${tag} · ${m}`), cancelled: () => cancelled });
-        if (opts.blank && !cancelled) { b.set(`${tag} 빈 페이지 검색 중…`); await dropBlankPages(app, id, opts.blank); }
+        if (cancelled) break; // 처리 중이던 파일은 반쯤 된 채로 저장하지 않는다
+        if (opts.ocr && scanned.length) await ocr.ocrPages(app.engine, id, scanned, { progress: m => b.set(`${tag} · ${m}`), cancelled: () => cancelled });
+        if (cancelled) break;
+        if (opts.blank) { b.set(`${tag} 빈 페이지 검색 중…`); await dropBlankPages(app, id, opts.blank); }
         if (opts.pw === 'set') await app.engine.call('setPassword', [id, opts.password, '']);
         else if (opts.pw === 'remove') await app.engine.call('removePassword', [id]);
         b.set(`${tag} 저장하는 중…`);
         let data: Uint8Array;
-        if (opts.compress) data = (await app.engine.call<{ bytes: Uint8Array }>('compressCopy', [id, { dpi: opts.level[0], quality: opts.level[1] }], { progress: (p: any) => b.set(`${tag} 압축하는 중… ${p.done}/${p.total}`) })).bytes;
-        else data = await app.engine.call<Uint8Array>('save', [id]);
+        data = await app.engine.call<Uint8Array>('save', [id]);
+        if (opts.compress) { // 압축 결과가 더 크면 압축하지 않은 쪽을 쓴다
+          const z = (await app.engine.call<{ bytes: Uint8Array }>('compressCopy', [id, { dpi: opts.level[0], quality: opts.level[1] }], { progress: (p: any) => b.set(`${tag} 압축하는 중… ${p.done}/${p.total}`) })).bytes;
+          if (z.length < data.length) data = z;
+        }
         const name = f.name.replace(/\.pdf$/i, '') + '_처리.pdf';
         if (opts.where === 'zip') outs.push({ name, data });
         else {

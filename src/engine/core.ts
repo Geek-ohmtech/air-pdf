@@ -2049,6 +2049,7 @@ export class PdfEngine {
     const out = this.P.FPDF_CreateNewDocument();
     const ip = this.malloc(indices.length * 4); this.M.HEAP32.set(indices, ip >> 2);
     this.P.FPDF_ImportPagesByIndex(out, d.doc, ip, indices.length, 0); this.free(ip);
+    if (d.password) this.P.EPDF_SetEncryption(out, d.password, d.password, -1); // 암호로 보호된 문서에서 뽑은 페이지도 같은 암호로 보호한다
     const bytes = this.saveDoc(out);
     this.P.FPDF_CloseDocument(out);
     return bytes;
@@ -2170,6 +2171,8 @@ export class PdfEngine {
     if (ok) d.password = user; // 사본을 다시 열 때(용량 줄이기 등) 새 암호로 연다
     return ok;
   }
+  /** 문서를 연 암호 (뽑아낸 페이지를 같은 암호로 새 탭에 열 때) */
+  docPassword(docId: number) { return this.D(docId).password; }
   removePassword(docId: number) { const d = this.D(docId); const ok = this.P.EPDF_RemoveEncryption(d.doc); if (ok) d.password = ''; return ok; }
   save(docId: number): Uint8Array {
     const d = this.D(docId);
