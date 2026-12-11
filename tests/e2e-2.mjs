@@ -75,12 +75,12 @@ const t2 = await ev(async () => (await window.__app.engine.call('textData', [win
 ok(was === 'Hello Form' && t1.includes('안녕하세요 양식') && t2.includes('Hello Form'), `양식 글자 고침 (“${was}” → 1쪽: ${t1} / 2쪽: ${t2})`);
 await page.screenshot({ path: SHOT + '/f2-xobject.png' });
 await page.keyboard.press('Control+z'); await page.waitForTimeout(700);
-ok((await ev(async () => (await window.__app.engine.call('textData', [window.__app.doc.id, 0])).text)).includes('Hello Form'), '되돌리기');
+ok((await ev(async () => (await window.__app.engine.call('textData', [window.__app.doc.id, 0])).text)).includes('Hello Form'), '실행 취소');
 await page.click('.mode-b[data-m="view"]');
 
 console.log('이미지 → PDF');
 await page.click('.topbar .tb-group:last-child .tb:last-child');
-const [fc] = await Promise.all([page.waitForEvent('filechooser'), page.click('.menu-item:has-text("이미지로 PDF 만들기")')]);
+const [fc] = await Promise.all([page.waitForEvent('filechooser'), page.click('.menu-item:has-text("이미지를 PDF로 변환")')]);
 await fc.setFiles([FX + 'photo.jpg', FX + 'logo.png']);
 await page.waitForSelector('.modal .suggest');
 await page.locator('.modal .suggest .chk').nth(0).locator('input').uncheck(); // 보정 없이
@@ -91,9 +91,9 @@ ok(await ev(() => window.__app.doc.info.pageCount) === 2 && await ev(() => windo
 await page.waitForTimeout(600);
 await page.screenshot({ path: SHOT + '/f3-images.png' });
 
-console.log('용량 줄이기');
+console.log('압축');
 await page.click('.topbar .tb-group:last-child .tb:last-child');
-await page.click('.menu-item:has-text("PDF 용량 줄이기")');
+await page.click('.menu-item:has-text("PDF 압축")');
 await page.waitForSelector('.modal');
 await page.click('.modal .btn.primary');
 await page.waitForSelector('.modal .big-num', { timeout: 30000 });
@@ -110,7 +110,7 @@ console.log('용량 줄이기: 목표 용량');
 await page.locator('.tabbar .tab').nth(3).click(); // 그림 넣은 문서 탭으로
 await page.waitForTimeout(300);
 await page.click('.topbar .tb-group:last-child .tb:last-child');
-await page.click('.menu-item:has-text("PDF 용량 줄이기")');
+await page.click('.menu-item:has-text("PDF 압축")');
 await page.waitForSelector('.modal .cmp-row');
 ok(await page.locator('.modal .cmp-row').count() === 2 && await page.locator('.modal input[type=number]').count() === 1, '정도·목표 용량 두 방식');
 await page.check('.modal input[name="cmp-mode"][value="target"]');

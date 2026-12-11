@@ -37,7 +37,7 @@ await draw();
 const painted = await ev(() => { const c = document.querySelector('canvas.sign-pad'); const g = c.getContext('2d'); const d = g.getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4 * 97) if (d[i] > 10) n++; return n; });
 ok(painted > 0, '캔버스에 서명이 그려짐 (' + painted + '점)');
 // 기억하기 켜고 삽입
-await page.locator('.sign-opt:has-text("기억") input').check();
+await page.locator('.sign-opt:has-text("이 서명 저장") input').check();
 const n0 = await imgs();
 await page.locator('.modal .btn.primary').click();
 await page.waitForTimeout(800);

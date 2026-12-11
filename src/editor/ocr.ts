@@ -39,7 +39,7 @@ export async function recognize(img: ImageBitmap | HTMLCanvasElement, onProgress
   // 사진·스캔은 조명을 고르게 하고 대비를 높여서 넘긴다 (모양·위치는 그대로라 글자층 자리가 맞는다)
   // 조명이 고르지 않은 사진만 다듬는다 (이미 깨끗한 스캔은 그대로가 더 잘 읽힌다)
   const sc = await import('../scan/scan.ts');
-  if (opts.clean === 'gray' || opts.clean === 'bw' || (opts.clean === undefined && sc.unevenLight(src))) { onProgress?.('그림 다듬는 중…'); src = sc.enhance(src, opts.clean === 'bw' ? 'bw' : 'gray'); }
+  if (opts.clean === 'gray' || opts.clean === 'bw' || (opts.clean === undefined && sc.unevenLight(src))) { onProgress?.('이미지 전처리 중…'); src = sc.enhance(src, opts.clean === 'bw' ? 'bw' : 'gray'); }
   const { data } = await w.recognize(src, {}, { blocks: true, text: false });
   const out: OcrWord[] = [];
   const hangul = /[\p{Script=Hangul}]/u, junk = /^[|\\/_~=\-–—.,:;'"`^°*•·()[\]{}<>!?]+$/;
@@ -141,7 +141,7 @@ export async function ocrPages(engine: { call: <T = any>(m: string, a?: any[]) =
     if (o.cancelled?.()) break;
     if (o.skipText && await engine.call<boolean>('hasText', [docId, p.index])) continue;
     const label = pages.length > 1 ? `${p.index + 1}페이지 (${n + 1}/${pages.length})` : `${p.index + 1}페이지`;
-    o.progress(`${label} 글자 인식 중…`);
+    o.progress(`${label} 텍스트 인식 중…`);
     const scale = 300 / 72;
     if (o.upright) {
       // 옆으로 눕거나 거꾸로 된 페이지는 먼저 바로 세운다

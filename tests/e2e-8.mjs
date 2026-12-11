@@ -65,7 +65,7 @@ await page.click('.more-btn'); await page.click('.menu-item:has-text("최근 문
 await page.waitForSelector('.recent-modal');
 ok(await page.locator('.recent-modal .recent-line').count() === 3, '… 메뉴 → 최근 문서 목록');
 await page.locator('.recent-modal .recent-line').nth(2).locator('.tb').click();
-ok(await page.locator('.recent-modal .recent-line').count() === 2, '목록에서 빼기');
+ok(await page.locator('.recent-modal .recent-line').count() === 2, '목록에서 제거');
 await page.keyboard.press('Escape');
 await ev(() => { window.__app.prefs.recent = { on: true, days: 1, max: 0 }; });
 ok(await ev(() => window.__app.recentList().length) === 1, '기간 설정(1일)을 따름');

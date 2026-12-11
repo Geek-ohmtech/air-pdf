@@ -111,7 +111,7 @@ await page.keyboard.press('Escape');
 console.log('PDF 나누기에도 같은 규칙');
 await page.keyboard.press('Control+Shift+d');
 await page.waitForSelector('.modal .name-rule');
-ok(await page.textContent('.modal h2') === 'PDF 나누기', 'PDF 나누기 창에 이름 규칙');
+ok(await page.textContent('.modal h2') === 'PDF 분할', 'PDF 나누기 창에 이름 규칙');
 ok(await ev(() => document.querySelector('.modal .name-rule input.field').value) === '{번호}. {이름} - {쪽}쪽', '같은 규칙을 이어 씀');
 await page.selectOption('.modal select >> nth=0', 'every');
 await page.fill('.modal input[type=number] >> nth=0', '5');

@@ -67,11 +67,11 @@ ok((await text0()).includes('Payment'), 'Ctrl+Z로 되돌리면 글자가 돌아
 await page.keyboard.press('Control+y'); await page.waitForTimeout(700);
 ok(!(await text0()).includes('Payment'), '다시 하기로 모자이크 다시 적용');
 
-console.log('빈 페이지 지우기');
+console.log('빈 페이지 삭제');
 await ev(async () => { const e = window.__app.editor; await e.insertBlank(3); await e.insertBlank(8); });
 await page.waitForTimeout(400);
 ok(await pages() === N + 2, `빈 페이지 2장 넣음 (${N + 2}페이지)`);
-await menuItem('빈 페이지 지우기…');
+await menuItem('빈 페이지 삭제…');
 await page.waitForSelector('.modal .blank-grid');
 const found = await ev(() => [...document.querySelectorAll('.modal .blank-item span')].map(s => s.textContent.trim()));
 ok(found.join(',') === '4페이지,9페이지', `찾은 빈 페이지: ${found.join(', ')}`);
@@ -82,27 +82,27 @@ ok(loose === 2, `느슨한 기준에서도 글 있는 페이지는 안 잡힘 ($
 await page.selectOption('.modal select', 'normal');
 // 하나 빼고 지우기
 await page.click('.modal .blank-item >> nth=1 >> input');
-ok((await page.textContent('.modal .hint')).includes('체크한 1페이지'), '하나 빼면 1페이지만');
+ok((await page.textContent('.modal .hint')).includes('선택한 1페이지'), '하나 빼면 1페이지만');
 await page.screenshot({ path: SHOT + '/e22-blank.png' });
 await page.click('.modal .btn.primary');
 await page.waitForTimeout(800);
 ok(await pages() === N + 1, `체크한 것만 지움 (${await pages()}페이지)`);
 await page.keyboard.press('Control+z'); await page.waitForTimeout(700);
 ok(await pages() === N + 2, 'Ctrl+Z로 되돌림');
-await menuItem('빈 페이지 지우기…');
+await menuItem('빈 페이지 삭제…');
 await page.waitForSelector('.modal .blank-grid');
 await page.click('.modal .btn.primary');
 await page.waitForTimeout(800);
 ok(await pages() === N, `모두 지우면 원래 ${N}페이지`);
 
 console.log('암호');
-await menuItem('암호 걸기…');
+await menuItem('암호 설정…');
 await page.waitForSelector('.modal .pw-form');
 await page.fill('.modal input[aria-label="새 암호"]', 'ab12');
 await page.fill('.modal input[aria-label="암호 확인"]', 'ab13');
 await page.click('.modal .btn.primary');
 await page.waitForSelector('.modal .warn:not([hidden])');
-ok((await page.textContent('.modal .warn')).includes('다릅니다'), '두 암호가 다르면 창 안에서 알림');
+ok((await page.textContent('.modal .warn')).includes('일치하지 않습니다'), '두 암호가 다르면 창 안에서 알림');
 await page.fill('.modal input[aria-label="암호 확인"]', 'ab12');
 await page.click('.modal .btn.primary');
 await page.waitForTimeout(300);
@@ -114,12 +114,12 @@ ok((await openBytes(data)).error === 'password', '저장한 파일은 암호 없
 const withPw = await openBytes(data, 'ab12');
 ok(withPw.pages === N && withPw.encrypted, `암호로 열림 (${withPw.pages}페이지, 모자이크 포함)`);
 await page.click('.more-btn');
-ok(await page.isVisible('.menu-item:has-text("암호 바꾸기·없애기…")'), '메뉴가 「암호 바꾸기·없애기…」로 바뀜');
-await page.click('.menu-item:has-text("암호 바꾸기·없애기…")');
+ok(await page.isVisible('.menu-item:has-text("암호 변경·해제…")'), '메뉴가 「암호 바꾸기·없애기…」로 바뀜');
+await page.click('.menu-item:has-text("암호 변경·해제…")');
 await page.waitForSelector('.modal .pw-form');
 await page.click('.modal .btn.danger');
-await page.waitForSelector('.modal .btn.danger >> text=없애기');
-await page.click('.modal .btn.danger >> text=없애기');
+await page.waitForSelector('.modal .btn.danger >> text=해제');
+await page.click('.modal .btn.danger >> text=해제');
 await page.waitForTimeout(300);
 [dl] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Control+s')]);
 f = SHOT + '/e22-open.pdf'; await dl.saveAs(f);
@@ -127,15 +127,15 @@ const plain = await openBytes(fs.readFileSync(f));
 ok(plain.pages === N && !plain.encrypted, '암호를 없애면 그냥 열림');
 
 console.log('여러 파일 처리: 빈 페이지 · 암호');
-const [fc] = await Promise.all([page.waitForEvent('filechooser'), menuItem('여러 파일 한꺼번에 처리…')]);
+const [fc] = await Promise.all([page.waitForEvent('filechooser'), menuItem('일괄 처리…')]);
 await fc.setFiles(['tests/fixtures/sample.pdf']);
 await page.waitForSelector('.modal .batch-list li');
 const boxes = page.locator('.modal .suggest > label.chk > input[type=checkbox]');
 const nBox = await boxes.count();
 for (let i = 0; i < nBox; i++) await boxes.nth(i).setChecked(false);
-await page.locator('.modal .suggest label.chk:has-text("열기 암호") > input').setChecked(true);
+await page.locator('.modal .suggest label.chk:has-text("문서 열기 암호") > input').setChecked(true);
 await page.fill('.modal .pw-opts input', 'zz99');
-await page.locator('.modal .suggest label.chk:has-text("빈 페이지 지우기") > input').setChecked(true);
+await page.locator('.modal .suggest label.chk:has-text("빈 페이지 삭제") > input').setChecked(true);
 await page.screenshot({ path: SHOT + '/e22-batch.png' });
 [dl] = await Promise.all([page.waitForEvent('download'), page.click('.modal .btn.primary')]);
 f = SHOT + '/e22-batch.pdf'; await dl.saveAs(f);
@@ -144,11 +144,11 @@ ok((await openBytes(data)).error === 'password', '여러 파일 처리로 암호
 ok((await openBytes(data, 'zz99')).pages === N, '빈 페이지가 없는 문서는 페이지 수 그대로');
 
 console.log('여러 파일 처리: 암호 없애기');
-const [fc2] = await Promise.all([page.waitForEvent('filechooser'), menuItem('여러 파일 한꺼번에 처리…')]);
+const [fc2] = await Promise.all([page.waitForEvent('filechooser'), menuItem('일괄 처리…')]);
 await fc2.setFiles([f]);
 await page.waitForSelector('.modal .batch-list li');
 for (let i = 0; i < nBox; i++) await boxes.nth(i).setChecked(false);
-await page.locator('.modal .suggest label.chk:has-text("열기 암호") > input').setChecked(true);
+await page.locator('.modal .suggest label.chk:has-text("문서 열기 암호") > input').setChecked(true);
 await page.selectOption('.modal .pw-opts select', 'remove');
 ok(!(await page.isVisible('.modal .pw-opts input')), '「없애기」면 암호 칸을 숨김');
 const dlP = page.waitForEvent('download', { timeout: 60000 }); dlP.catch(() => {});

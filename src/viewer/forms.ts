@@ -36,7 +36,7 @@ export class FormLayer {
     for (const f of fields) {
       const el = h('div', {
         class: `fld fld-${f.type}${f.readOnly ? ' ro' : ''}${f.required ? ' req' : ''}`, role: 'button', tabindex: '-1',
-        title: (f.name || '입력란') + (f.required ? ' (꼭 채워야 함)' : '') + (f.readOnly ? ' (읽기 전용)' : ''),
+        title: (f.name || '입력란') + (f.required ? ' (필수)' : '') + (f.readOnly ? ' (읽기 전용)' : ''),
         style: this.app.view.pct(pe.index, f.rect), dataset: { id: String(f.id) },
       });
       el.addEventListener('pointerdown', e => { e.stopPropagation(); });
@@ -58,7 +58,7 @@ export class FormLayer {
       this.cache.delete(key);
       this.app.markDirty();
       this.app.refreshPage(key);
-    } catch (e: any) { toast('입력란에 쓰지 못했습니다: ' + e.message); }
+    } catch (e: any) { toast('입력란에 값을 입력할 수 없습니다: ' + e.message); }
   }
   closeEditor(cancel = false) { if (this.open) this.open.commit(cancel); }
 

@@ -694,7 +694,7 @@ body.drop-in-thumbs .dropzone { display: none; }
 .cmp-row .field { flex: 1; }
 .cmp-target { display: inline-flex; align-items: center; gap: 6px; }
 
-/* 바뀐 점 */
+/* 변경사항 */
 .notes { display: flex; flex-direction: column; gap: 14px; }
 .notes-ver h3 { margin: 0 0 6px; font-size: 14px; display: flex; align-items: baseline; gap: 8px; }
 .notes-date { font-size: 12px; font-weight: 400; color: var(--muted); }

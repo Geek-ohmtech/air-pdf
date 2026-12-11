@@ -18,10 +18,10 @@
   WriteRegStr SHCTX "$0" "Icon" '"$INSTDIR\${MAINBINARYNAME}.exe",0'
   WriteRegStr SHCTX "$0" "SubCommands" ""
   !insertmacro AIRPDF_VERB "$0" "1open" "Air PDF로 열기" ""
-  !insertmacro AIRPDF_VERB "$0" "2merge" "PDF 합치기" "--merge"
-  !insertmacro AIRPDF_VERB "$0" "3split" "PDF 나누기 (분할)" "--split"
+  !insertmacro AIRPDF_VERB "$0" "2merge" "PDF 병합" "--merge"
+  !insertmacro AIRPDF_VERB "$0" "3split" "PDF 분할" "--split"
   !insertmacro AIRPDF_VERB "$0" "4images" "PDF → 이미지" "--to-images"
-  !insertmacro AIRPDF_VERB "$0" "5batch" "한꺼번에 처리 (보정·OCR·용량)" "--batch"
+  !insertmacro AIRPDF_VERB "$0" "5batch" "일괄 처리 (보정·OCR·압축)" "--batch"
 
   ; 그림 파일 메뉴
   StrCpy $0 "Software\Classes\SystemFileAssociations\image\shell\AirPDF.ToPdf"

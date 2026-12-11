@@ -49,7 +49,7 @@ function showPalette(btn: HTMLButtonElement, o: ColorOpts) {
     o.none !== undefined ? h('button', { class: 'cp-none' + (!o.value ? ' cur' : ''), type: 'button', onclick: () => pick('') }, h('span', { class: 'sw none' }), o.none || '없음') : null,
     h('div', { class: 'cp-h' }, '테마 색'), grid(themeRows),
     h('div', { class: 'cp-h' }, '표준 색'), grid([STANDARD]),
-    rec.length ? h('div', { class: 'cp-h' }, '최근 쓴 색') : null, rec.length ? grid([rec]) : null,
+    rec.length ? h('div', { class: 'cp-h' }, '최근 사용한 색') : null, rec.length ? grid([rec]) : null,
     h('label', { class: 'cp-more' }, custom, '다른 색…'));
   document.body.append(pop);
   const r = btn.getBoundingClientRect(), pw = pop.offsetWidth, ph = pop.offsetHeight;

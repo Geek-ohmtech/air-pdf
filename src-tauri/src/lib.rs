@@ -83,7 +83,7 @@ fn put_transfer(request: Request<'_>, t: State<Transfers>) -> Result<u64, String
         .and_then(|v| v.to_str().ok())
         .map(|v| percent_encoding::percent_decode_str(v).decode_utf8_lossy().into_owned())
         .unwrap_or_default();
-    let tauri::ipc::InvokeBody::Raw(data) = request.body() else { return Err("옮길 문서가 없습니다".into()) };
+    let tauri::ipc::InvokeBody::Raw(data) = request.body() else { return Err("이동할 문서가 없습니다".into()) };
     let mut g = t.0.lock().unwrap();
     g.0 += 1;
     let id = g.0;
@@ -96,7 +96,7 @@ fn transfer_meta(id: u64, t: State<Transfers>) -> Option<String> {
 }
 #[tauri::command]
 fn take_transfer(id: u64, t: State<Transfers>) -> Result<Response, String> {
-    t.0.lock().unwrap().1.remove(&id).map(|x| Response::new(x.0)).ok_or_else(|| "옮길 문서를 찾지 못했습니다".into())
+    t.0.lock().unwrap().1.remove(&id).map(|x| Response::new(x.0)).ok_or_else(|| "이동할 문서를 찾을 수 없습니다".into())
 }
 /// 화면 좌표(물리 픽셀) 밑에 있는 다른 Air PDF 창
 #[tauri::command]
@@ -115,7 +115,7 @@ fn window_at(app: tauri::AppHandle, x: f64, y: f64, exclude: String) -> Option<S
 /// 맡긴 문서를 다른 창에 탭으로 보낸다
 #[tauri::command]
 fn send_transfer(app: tauri::AppHandle, label: String, id: u64) -> Result<(), String> {
-    let w = app.get_webview_window(&label).ok_or("그 창이 없습니다")?;
+    let w = app.get_webview_window(&label).ok_or("해당 창이 없습니다")?;
     let _ = w.unminimize();
     let _ = w.set_focus();
     app.emit_to(label.as_str(), "take-doc", id).map_err(|e| e.to_string())
@@ -321,7 +321,7 @@ mod winassoc {
     pub fn register_shell(dll: &std::path::Path) -> std::io::Result<()> {
         let hkcu = RegKey::predef(HKEY_CURRENT_USER);
         let path = dll.to_string_lossy().into_owned();
-        for (clsid, name) in [(CLSID_THUMB, "Air PDF 미리보기 그림"), (CLSID_PREVIEW, "Air PDF 미리보기")] {
+        for (clsid, name) in [(CLSID_THUMB, "Air PDF 미리보기 이미지"), (CLSID_PREVIEW, "Air PDF 미리보기")] {
             let (k, _) = hkcu.create_subkey(format!(r"Software\Classes\CLSID\{clsid}"))?;
             k.set_value("", &name)?;
             k.set_value("DisplayName", &name)?;
@@ -407,7 +407,7 @@ mod printer {
         match st.code() {
             Some(0) => Ok(()),
             Some(1223) => Err("cancelled".into()),
-            Some(c) => Err(format!("프린터 설정이 끝나지 않았습니다 (코드 {c})")),
+            Some(c) => Err(format!("프린터 설정을 완료하지 못했습니다 (코드 {c})")),
             None => Err("프린터 설정이 중단되었습니다".into()),
         }
     }
@@ -478,7 +478,7 @@ async fn printer_set(on: bool) -> Result<bool, String> {
         }).await.map_err(|e| e.to_string())?;
     }
     #[cfg(not(windows))]
-    { let _ = on; Err("Windows에서만 됩니다".into()) }
+    { let _ = on; Err("Windows에서만 지원됩니다".into()) }
 }
 
 /// 지금 기본 PDF 프로그램인가 (Windows가 아니면 null)
@@ -523,10 +523,10 @@ fn make_default_app() -> Result<(), String> {
             .status()
             .map(|s| s.success())
             .unwrap_or(false);
-        if ok { Ok(()) } else { Err("xdg-mime으로 바꾸지 못했습니다".into()) }
+        if ok { Ok(()) } else { Err("xdg-mime으로 변경할 수 없습니다".into()) }
     }
     #[cfg(target_os = "macos")]
-    Err("Finder에서 PDF 파일 정보 가져오기 → 다음으로 열기 → 모두 변경을 눌러 주세요".into())
+    Err("Finder에서 PDF 파일 정보 가져오기 → 다음으로 열기 → 모두 변경을 클릭하세요".into())
 }
 
 #[cfg(windows)]
@@ -583,9 +583,9 @@ pub fn run_setup_task() -> bool {
 fn mac_menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
     use tauri::menu::{Menu, MenuItem, PredefinedMenuItem as P, Submenu};
     let sep = || P::separator(app);
-    let quit = MenuItem::with_id(app, "quit", "Air PDF 끝내기", true, Some("CmdOrCtrl+Q"))?;
+    let quit = MenuItem::with_id(app, "quit", "Air PDF 종료", true, Some("CmdOrCtrl+Q"))?;
     let app_menu = Submenu::with_items(app, "Air PDF", true, &[
-        &P::about(app, Some("Air PDF에 관하여"), None)?, &sep()?,
+        &P::about(app, Some("Air PDF 정보"), None)?, &sep()?,
         &P::services(app, None)?, &sep()?,
         &P::hide(app, None)?, &P::hide_others(app, None)?, &P::show_all(app, None)?, &sep()?,
         &quit,
@@ -657,7 +657,7 @@ pub fn run() {
             printer_set
         ])
         .build(tauri::generate_context!())
-        .expect("Air PDF를 시작하지 못했습니다");
+        .expect("Air PDF를 시작할 수 없습니다");
 
     app.run(|handle, event| {
         // macOS: Finder에서 PDF를 열면 경로가 이벤트로 온다

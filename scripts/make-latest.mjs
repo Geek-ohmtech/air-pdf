@@ -24,8 +24,8 @@ const sig = f => f && fs.existsSync(f + '.sig') ? fs.readFileSync(f + '.sig', 'u
 const ve = v.replace(/\./g, '\\.');
 
 const log = JSON.parse(fs.readFileSync('src/changelog.json', 'utf8'));
-if (log[0]?.version !== v) { console.error(`src/changelog.json 맨 위에 ${v} 항목(바뀐 점)을 먼저 적으세요. (지금 맨 위: ${log[0]?.version})`); process.exit(1); }
-// 몇 버전 건너뛴 사람도 그사이 바뀐 점을 볼 수 있게 최근 여러 버전을 함께 싣는다 (앱이 자기 버전 이후 것만 골라 보여 줌)
+if (log[0]?.version !== v) { console.error(`src/changelog.json 맨 위에 ${v} 항목(변경사항)을 먼저 적으세요. (지금 맨 위: ${log[0]?.version})`); process.exit(1); }
+// 몇 버전 건너뛴 사람도 그사이 변경사항을 볼 수 있게 최근 여러 버전을 함께 싣는다 (앱이 자기 버전 이후 것만 골라 보여 줌)
 const notes = log.slice(0, 8).map(e => `## ${e.version}${e.date ? ` (${e.date})` : ''}\n` + e.items.map(t => `- ${t}`).join('\n')).join('\n\n');
 
 const platforms = {};
@@ -82,13 +82,14 @@ const out = { version: v, notes, pub_date: new Date().toISOString().replace(/\.\
 fs.writeFileSync('release/latest.json', JSON.stringify(out, null, 2) + '\n');
 fs.copyFileSync('release/latest.json', path.join(assets, 'latest.json'));
 fs.writeFileSync('release/downloads.json', JSON.stringify({ version: v, files: dl }, null, 2) + '\n');
-// Release 본문: 이번 버전 바뀐 점 + 내려받기 안내
+// Release 본문: 이번 버전 변경사항 + 다운로드 안내
 fs.writeFileSync('release-notes.md', [
+  '### 변경사항',
   ...log[0].items.map(t => `- ${t}`), '',
-  '### 내려받기',
+  '### 다운로드',
   '- Windows: `AirPDF-setup.exe`',
   '- macOS (Apple 칩·Intel): `AirPDF-mac.dmg` — 처음 열 때 시스템 설정 → 개인정보 보호 및 보안 → "그래도 열기"',
-  '- Linux: `AirPDF-linux.AppImage` (실행 권한 주고 바로 실행) 또는 `AirPDF-linux.deb`',
-  '', '설치한 뒤에는 자동으로 업데이트됩니다.',
+  '- Linux: `AirPDF-linux.AppImage` (실행 권한 부여 후 실행) 또는 `AirPDF-linux.deb`',
+  '', '설치 후에는 자동으로 업데이트됩니다.',
 ].join('\n') + '\n');
 console.log(`latest.json ${v}: ${done.join(', ')}  →  release/, ${assets}/ (${fs.readdirSync(assets).join(', ')})`);

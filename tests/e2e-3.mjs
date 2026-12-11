@@ -111,7 +111,7 @@ ok((await objs()).length === beforeCheck, '체크 되돌리기');
 await page.keyboard.press('Escape'); await page.waitForTimeout(150);
 ok(await ev(() => window.__app.editor.tool) === 'select', '체크도 Esc로 끝내면 선택 도구');
 
-console.log('글상자');
+console.log('텍스트 상자');
 await page.click('.rt[data-tool="textbox"]');
 await page.mouse.move(...at(320, 520)); await page.mouse.down(); await page.mouse.move(...at(500, 580), { steps: 5 }); await page.mouse.up();
 await page.waitForSelector('textarea.ed-text.box');
@@ -145,7 +145,7 @@ tb = (await objs()).find(o => o.type === 'textbox');
 ok(tb?.meta.text === '고친 글상자', '글상자 내용 고치기');
 await page.screenshot({ path: SHOT + '/g2-textbox.png' });
 
-console.log('자유선');
+console.log('자유 곡선');
 await page.click('.rt[data-tool="free"]');
 const n0 = (await objs()).length;
 await page.mouse.move(...at(80, 700)); await page.mouse.down();
@@ -206,7 +206,7 @@ await page.screenshot({ path: SHOT + '/g3-objects.png' });
 
 console.log('영역 삭제: 글자만');
 await page.click('.rt[data-tool="redact"]');
-await page.selectOption('.rb-props select[aria-label="삭제할 대상"]', 'text');
+await page.selectOption('.rb-props select[aria-label="삭제 대상"]', 'text');
 const before = await objs();
 const shapes0 = before.filter(o => o.type !== 'image').length;
 sh = before.find(o => o.type === 'shape');
@@ -231,7 +231,7 @@ await page.keyboard.press('Control+Shift+]'); await page.waitForTimeout(900);
 const ws = await ev(() => window.__app.view.pages.map(p => p.w > p.h));
 ok(ws.every(Boolean), '모든 쪽 가로로 돌아감');
 await page.keyboard.press('Control+z'); await page.waitForTimeout(900);
-ok((await ev(() => window.__app.view.pages.map(p => p.w > p.h))).every(x => !x), '되돌리기');
+ok((await ev(() => window.__app.view.pages.map(p => p.w > p.h))).every(x => !x), '실행 취소');
 
 console.log('나누기 / 합치기');
 await page.keyboard.press('Escape');

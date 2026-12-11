@@ -131,11 +131,11 @@ await page.waitForTimeout(500);
 const afterRedo = (await page.evaluate(async () => (await window.__app.engine.call('annots', [window.__app.doc.id, 0])).length));
 ok(afterUndo === 1 && afterRedo === 2, `되돌리기 ${afterUndo}개 → 다시 하기 ${afterRedo}개`);
 
-console.log('글자 인식 (OCR)');
+console.log('텍스트 인식 (OCR)');
 await page.click('.rb-tab[data-t="tools"]');
 await page.evaluate(() => window.__app.view.scrollToPage(2));
 await page.waitForTimeout(500);
-await page.click('.rt:has-text("글자 인식")');
+await page.click('.rt:has-text("텍스트 인식")');
 await page.click('.modal .btn.primary');
 await page.waitForFunction(() => !document.querySelector('.busy'), null, { timeout: 180000 });
 const ocrText = await page.evaluate(async () => (await window.__app.engine.call('textData', [window.__app.doc.id, 2])).text);

@@ -97,7 +97,7 @@ export class App {
       const imgs = files.filter(f => f.type.startsWith('image/'));
       if (pdfs.length) await ed.mergePdf(await Promise.all(pdfs.map(async f => ({ name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) }))), at);
       if (imgs.length) await ed.imagePages(imgs, at);
-      if (!pdfs.length && !imgs.length) toast('PDF나 이미지 파일만 넣을 수 있습니다.');
+      if (!pdfs.length && !imgs.length) toast('PDF 또는 이미지 파일만 추가할 수 있습니다.');
     };
     this.bindKeys();
     this.bindDrop();
@@ -122,7 +122,7 @@ export class App {
     if (platform.printer && (!platform.tabs || platform.tabs.label === 'main')) setTimeout(() => this.offerPrinter(), 2500);
     setTimeout(() => this.maybeThemeIntro(), 900);
   }
-  /** 처음 실행이면 테마 고르는 창, 새 버전으로 올라온 뒤 첫 실행이면 ‘바뀐 점’ 창을 한 번 띄운다 */
+  /** 처음 실행이면 테마 고르는 창, 새 버전으로 올라온 뒤 첫 실행이면 ‘변경사항’ 창을 한 번 띄운다 */
   private async maybeThemeIntro() {
     if (!APP_VERSION || this.platform.kind === 'web') return; // 설치판에서만 (웹은 방문마다 떠서 번거로움)
     const prev = this.prefs.lastVersion || this.prefs.themeIntroVersion || null; // 지난번에 켠 버전 (예전 판은 테마 안내 기록으로 안다)
@@ -132,16 +132,16 @@ export class App {
     if (!prev) { await this.themeDialog('welcome'); return; }
     if (cmpVer(prev, APP_VERSION) < 0) await this.whatsNew(prev);
   }
-  /** 업데이트한 뒤: 지난 버전 이후 바뀐 점 (from 없이 부르면 최근 내역) */
+  /** 업데이트한 뒤: 지난 버전 이후 변경사항 (from 없이 부르면 최근 내역) */
   async whatsNew(from: string | null = null) {
     const cur = APP_VERSION || CHANGELOG[0]?.version || '';
     let list = between(CHANGELOG, from, cur);
     if (!from) list = list.slice(0, 6);
     if (!list.length) list = CHANGELOG.slice(0, 1);
     const r = await dialog({
-      title: from ? `Air PDF ${cur} 버전으로 업데이트되었습니다` : '바뀐 점', wide: true,
-      body: h('div', { class: 'form' }, from ? h('p', { class: 'hint' }, `${from} → ${cur} 사이에 바뀐 점입니다.`) : null, notesView(list)),
-      buttons: [...(this.platform.kind !== 'web' ? [{ label: '테마 바꾸기', value: 'theme', left: true }] : []), { label: '확인', value: 'ok', primary: true }],
+      title: from ? `Air PDF ${cur} 버전으로 업데이트되었습니다` : '변경사항', wide: true,
+      body: h('div', { class: 'form' }, from ? h('p', { class: 'hint' }, `${from} → ${cur} 사이의 변경사항입니다.`) : null, notesView(list)),
+      buttons: [...(this.platform.kind !== 'web' ? [{ label: '테마 변경', value: 'theme', left: true }] : []), { label: '확인', value: 'ok', primary: true }],
     });
     if (r?.value === 'theme') await this.themeDialog('update');
   }
@@ -153,7 +153,7 @@ export class App {
     if (!b.mode) { if (b.files.length) await this.openFiles(b.files); return; }
     if (b.mode === 'printed') { for (const f of b.files) await this.openPrinted(f); return; }
     if (this.batchBuf && this.batchBuf.mode !== b.mode) this.flushBatch();
-    if (!this.batchBuf) { this.batchBuf = { mode: b.mode, files: [] }; this.batchDone = this.loading('탐색기에서 선택한 파일을 모으는 중…'); }
+    if (!this.batchBuf) { this.batchBuf = { mode: b.mode, files: [] }; this.batchDone = this.loading('탐색기에서 선택한 파일을 불러오는 중…'); }
     for (const f of b.files) if (!this.batchBuf.files.some(x => x.path && x.path === f.path)) this.batchBuf.files.push(f);
     clearTimeout(this.batchT); this.batchT = window.setTimeout(() => this.flushBatch(), 1200);
   }
@@ -176,20 +176,20 @@ export class App {
   /** 'Air PDF' 프린터로 인쇄한 문서: 새 문서로 열고, 글자가 없는(그림으로 인쇄된) 페이지는 글자 인식을 한다 */
   async openPrinted(f: OpenedFile) {
     const r = await this.engine.call<{ docId?: number; error?: string }>('open', [f.bytes, '']);
-    if (!r.docId) { toast('인쇄한 문서를 열지 못했습니다.'); return; }
+    if (!r.docId) { toast('인쇄한 문서를 열 수 없습니다.'); return; }
     const id = r.docId, d = new Date(), name = `인쇄한 문서 ${d.getMonth() + 1}-${d.getDate()} ${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}.pdf`;
     const n = (await this.engine.call<DocInfo>('info', [id])).pages.length;
     const empty: number[] = [];
     for (let i = 0; i < n; i++) if (!await this.engine.call<boolean>('hasText', [id, i])) empty.push(i);
     let msg = '';
     if (empty.length) {
-      const b = busy(`글자가 그림으로 인쇄되어 글자 인식을 합니다… (${empty.length}페이지)`);
+      const b = busy(`텍스트가 이미지로 인쇄되어 텍스트 인식(OCR)을 진행합니다… (${empty.length}페이지)`);
       try {
         const { ocrPages } = await import('./editor/ocr.ts');
         const keys = await this.engine.call<number[]>('keys', [id]);
         const o = await ocrPages(this.engine, id, empty.map(i => ({ index: i, key: keys[i] })), { progress: m => b.set(m) });
-        msg = o.words ? ` 그림으로 된 ${empty.length}페이지는 글자를 인식해 찾기·복사가 됩니다.` : '';
-      } catch (e: any) { msg = ' (글자 인식은 하지 못했습니다: ' + (e?.message || e) + ')'; }
+        msg = o.words ? ` 이미지로 된 ${empty.length}페이지는 텍스트를 인식하여 검색·복사할 수 있습니다.` : '';
+      } catch (e: any) { msg = ' (텍스트 인식에 실패했습니다: ' + (e?.message || e) + ')'; }
       finally { b.done(); }
     }
     await this.addTab(id, name, true);
@@ -198,14 +198,14 @@ export class App {
   /** 'Air PDF' 프린터 추가·빼기 (관리자 확인 창이 한 번 뜬다) */
   async setPrinter(on: boolean) {
     const P = this.platform.printer; if (!P) return false;
-    const b = busy(on ? '프린터를 추가하는 중… 관리자 확인 창에서 “예”를 누르세요.' : '프린터를 빼는 중…');
+    const b = busy(on ? '프린터를 추가하는 중… 관리자 확인 창에서 “예”를 클릭하세요.' : '프린터를 제거하는 중…');
     try {
       const now = await P.set(on);
-      toast(now ? '“Air PDF” 프린터를 추가했습니다. 어느 프로그램에서든 인쇄 → Air PDF를 고르면 PDF로 만들어 열립니다.' : '“Air PDF” 프린터를 뺐습니다.', 5200);
+      toast(now ? '“Air PDF” 프린터를 추가했습니다. 모든 프로그램의 인쇄 메뉴에서 Air PDF를 선택하면 PDF로 변환하여 엽니다.' : '“Air PDF” 프린터를 제거했습니다.', 5200);
       return now;
     } catch (e: any) {
       const m = String(e?.message || e);
-      toast(m === 'cancelled' ? '취소했습니다.' : '프린터를 바꾸지 못했습니다: ' + m, 4200);
+      toast(m === 'cancelled' ? '취소했습니다.' : '프린터 설정을 변경할 수 없습니다: ' + m, 4200);
       return null;
     } finally { b.done(); }
   }
@@ -216,9 +216,9 @@ export class App {
     this.prefs.printerAsked = true; this.savePrefs();
     if (st.installed) return;
     const r = await dialog({ title: '“Air PDF” 프린터', body: h('div', { class: 'form' },
-      h('p', {}, 'Windows 프린터 목록에 ', h('b', {}, 'Air PDF'), '를 추가할까요?'),
-      h('p', {}, '워드·한글·웹 브라우저 등 어느 프로그램에서든 인쇄에서 Air PDF를 고르면 PDF로 만들어 바로 열립니다. 글자는 글자 그대로 남고, 그림으로만 인쇄된 페이지는 글자 인식(OCR)을 해서 찾기·복사가 되게 합니다.'),
-      h('p', { class: 'hint' }, '추가할 때 Windows 관리자 확인 창이 한 번 뜹니다. 나중에 설정에서도 추가·뺄 수 있습니다.')),
+      h('p', {}, 'Windows 프린터 목록에 ', h('b', {}, 'Air PDF'), '를 추가하시겠습니까?'),
+      h('p', {}, '워드·한글·웹 브라우저 등 모든 프로그램의 인쇄 메뉴에서 Air PDF를 선택하면 PDF로 변환하여 바로 엽니다. 텍스트는 텍스트로 유지되며, 이미지로만 인쇄된 페이지는 텍스트 인식(OCR)을 거쳐 검색·복사할 수 있습니다.'),
+      h('p', { class: 'hint' }, '추가 시 Windows 관리자 확인 창이 한 번 표시됩니다. 설정에서 언제든지 추가하거나 제거할 수 있습니다.')),
       buttons: [{ label: '나중에', value: false }, { label: '프린터 추가', value: true, primary: true }] });
     if (r?.value) await this.setPrinter(true);
   }
@@ -227,34 +227,34 @@ export class App {
     const P = this.platform; if (!P.checkUpdate) return;
     let u: UpdateInfo | null = null;
     try { u = await P.checkUpdate(); }
-    catch (e: any) { if (manual) toast('업데이트를 확인하지 못했습니다: ' + (e?.message || e)); return; }
+    catch (e: any) { if (manual) toast('업데이트를 확인할 수 없습니다: ' + (e?.message || e)); return; }
     if (!u) { if (manual) toast(`최신 버전입니다 (${await P.version?.() || ''}).`); return; }
     const info = u;
     document.querySelector('.update-bar')?.remove();
     const bar = h('div', { class: 'update-bar', role: 'status' },
-      h('span', {}, '새 버전 ', h('b', {}, info.version), '이 나왔습니다.'),
-      h('button', { class: 'btn sm', type: 'button', onclick: () => this.updateNotes(info, bar) }, '바뀐 점'),
+      h('span', {}, '새 버전 ', h('b', {}, info.version), '을(를) 사용할 수 있습니다.'),
+      h('button', { class: 'btn sm', type: 'button', onclick: () => this.updateNotes(info, bar) }, '변경사항'),
       h('button', { class: 'btn sm', type: 'button', onclick: () => bar.remove() }, '나중에'),
       h('button', { class: 'btn sm primary', type: 'button', onclick: () => this.installUpdate(info, bar) }, '지금 업데이트'));
     document.body.append(bar);
   }
-  /** 업데이트하기 전에: 새 버전에서 바뀌는 점 (지금 버전 이후 것만) */
+  /** 업데이트하기 전에: 새 버전의 변경사항 (지금 버전 이후 것만) */
   private async updateNotes(info: UpdateInfo, bar: HTMLElement) {
     const cur = (await this.platform.version?.().catch(() => '')) || APP_VERSION;
     let list = between(parseNotes(info.notes, info.version), cur || null, info.version);
-    const body = h('div', { class: 'form' }, h('p', { class: 'hint' }, `지금 버전 ${cur || '?'} → 새 버전 ${info.version}`));
+    const body = h('div', { class: 'form' }, h('p', { class: 'hint' }, `현재 버전 ${cur || '?'} → 새 버전 ${info.version}`));
     if (list.length) body.append(notesView(list));
-    else body.append(h('p', {}, info.notes?.trim() || '자세한 내용이 없습니다.'));
-    const r = await dialog({ title: `새 버전 ${info.version}에서 바뀌는 점`, wide: true, body,
+    else body.append(h('p', {}, info.notes?.trim() || '상세 내용이 없습니다.'));
+    const r = await dialog({ title: `새 버전 ${info.version} 변경사항`, wide: true, body,
       buttons: [{ label: '나중에', value: false }, { label: '지금 업데이트', value: true, primary: true }] });
     if (r?.value) this.installUpdate(info, bar);
   }
   private async installUpdate(u: UpdateInfo, bar: HTMLElement) {
-    if (this.tabs.some(t => t.dirty) && !await confirmBox('업데이트', '저장하지 않은 문서가 있습니다. 업데이트하면 프로그램이 다시 시작되어 편집 내용이 사라집니다. 계속할까요?', '업데이트', true)) return;
+    if (this.tabs.some(t => t.dirty) && !await confirmBox('업데이트', '저장하지 않은 문서가 있습니다. 업데이트하면 프로그램이 다시 시작되어 편집 내용이 삭제됩니다. 계속하시겠습니까?', '업데이트', true)) return;
     bar.remove();
-    const b = busy('업데이트를 받는 중…');
-    try { await u.install((done, total) => b.set(total ? `업데이트를 받는 중… ${Math.round(done / total * 100)}%` : `업데이트를 받는 중… ${Math.round(done / 1048576)}MB`)); }
-    catch (e: any) { b.done(); toast('업데이트하지 못했습니다: ' + (e?.message || e)); }
+    const b = busy('업데이트를 다운로드하는 중…');
+    try { await u.install((done, total) => b.set(total ? `업데이트를 다운로드하는 중… ${Math.round(done / total * 100)}%` : `업데이트를 다운로드하는 중… ${Math.round(done / 1048576)}MB`)); }
+    catch (e: any) { b.done(); toast('업데이트에 실패했습니다: ' + (e?.message || e)); }
   }
   async makeDefault() {
     const D = this.platform.defaultApp; if (!D) return;
@@ -262,8 +262,8 @@ export class App {
       await D.make();
       await dialog({ title: '기본 PDF 프로그램', body: h('div', { class: 'form' },
         h('p', {}, 'Windows 설정의 “기본 앱” 화면을 열었습니다.'),
-        h('p', {}, '“.pdf” 항목을 눌러 ', h('b', {}, 'Air PDF'), '를 선택하면 끝납니다. (Windows는 보안상 프로그램이 직접 바꾸지 못하게 되어 있습니다.)'),
-        h('p', { class: 'hint' }, '설정 화면이 열리지 않으면: PDF 파일을 오른쪽 단추로 누르고 → 연결 프로그램 → 다른 앱 선택 → Air PDF → “항상”을 누르세요.')),
+        h('p', {}, '“.pdf” 항목을 클릭하여 ', h('b', {}, 'Air PDF'), '를 선택하면 완료됩니다. (Windows 보안 정책상 프로그램이 직접 변경할 수 없습니다.)'),
+        h('p', { class: 'hint' }, '설정 화면이 열리지 않는 경우: PDF 파일을 마우스 오른쪽 버튼으로 클릭 → 연결 프로그램 → 다른 앱 선택 → Air PDF → “항상”을 클릭하세요.')),
         buttons: [{ label: '확인', value: true, primary: true }] });
     } catch (e: any) { toast(String(e?.message || e)); }
   }
@@ -282,19 +282,19 @@ export class App {
     const draw = () => {
       body.innerHTML = '';
       if (intro) body.append(h('p', { class: 'hint' }, intro === 'welcome'
-        ? 'Air PDF에 오신 걸 환영합니다. 먼저 마음에 드는 테마를 골라 보세요. 나중에 설정에서 언제든 바꿀 수 있습니다.'
-        : `새 버전으로 업데이트됐습니다. 테마가 늘었어요 — 원하는 색으로 바꿔 보세요. 그대로 쓰려면 “건너뛰기”를 누르세요.`));
-      const modes: [string, string, string][] = [['system', '시스템 설정 따르기', 'linear-gradient(90deg,#f4f5f8 50%,#1d2027 50%)'], ['light', '밝게', '#f4f5f8'], ['dark', '어둡게', '#1d2027']];
+        ? 'Air PDF에 오신 것을 환영합니다. 사용할 테마를 선택하세요. 테마는 설정에서 언제든지 변경할 수 있습니다.'
+        : `새 버전으로 업데이트되었습니다. 새 테마가 추가되었습니다. 기존 테마를 유지하려면 “건너뛰기”를 클릭하세요.`));
+      const modes: [string, string, string][] = [['system', '시스템 설정 사용', 'linear-gradient(90deg,#f4f5f8 50%,#1d2027 50%)'], ['light', '밝은 테마', '#f4f5f8'], ['dark', '어두운 테마', '#1d2027']];
       body.append(h('label', { class: 'lbl' }, '화면 밝기'), h('div', { class: 'theme-row' }, ...modes.map(([v, l, bg]) =>
         h('button', { class: 'theme-opt', type: 'button', 'aria-pressed': String(this.prefs.theme === v), onclick: () => { this.prefs.theme = v; this.applyTheme(); draw(); } }, h('span', { class: 'theme-mode', style: { background: bg } }), l))));
       const dark = document.documentElement.getAttribute('data-theme') === 'dark' || (this.prefs.theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
       body.append(h('label', { class: 'lbl' }, '강조색'), h('div', { class: 'theme-row' }, ...Object.entries(THEMES).map(([k, v]: [string, any]) =>
         h('button', { class: 'theme-opt', type: 'button', 'aria-pressed': String((this.prefs.accent || 'air') === k), onclick: () => { this.prefs.accent = k; this.applyTheme(); draw(); } }, h('span', { class: 'theme-dot', style: { background: dark ? v.dark : v.light } }), v.name))));
-      body.append(h('p', { class: 'hint' }, '고른 강조색이 보기·편집 모드 전체에 똑같이 적용됩니다.'));
+      body.append(h('p', { class: 'hint' }, '선택한 강조색은 보기·편집 모드 전체에 동일하게 적용됩니다.'));
     };
     draw();
     const cancelLabel = intro ? '건너뛰기' : '취소';
-    const r = await dialog({ title: intro === 'welcome' ? '환영합니다 — 테마 고르기' : intro === 'update' ? '테마 고르기' : '테마', body, wide: true, buttons: [{ label: cancelLabel, value: false }, { label: '적용', value: true, primary: true }] });
+    const r = await dialog({ title: intro === 'welcome' ? '환영합니다 — 테마 선택' : intro === 'update' ? '테마 선택' : '테마', body, wide: true, buttons: [{ label: cancelLabel, value: false }, { label: '적용', value: true, primary: true }] });
     if (r?.value) this.savePrefs(); else { this.prefs.theme = before.theme; this.prefs.accent = before.accent; this.applyTheme(); if (intro) this.savePrefs(); }
   }
   /** 설정: 자주 바꾸는 것들을 한곳에 */
@@ -316,9 +316,9 @@ export class App {
       const sub = h('small', {}, '확인 중…'), btn = h('button', { class: 'btn sm', type: 'button', disabled: '' }, '…') as HTMLButtonElement;
       prnRow = h('div', { class: 'set-row' }, h('span', {}, '“Air PDF” 프린터', sub), btn);
       const draw = (st: { supported: boolean; installed: boolean } | null) => {
-        if (!st?.supported) { sub.textContent = '설치판에서만 쓸 수 있습니다'; btn.textContent = '추가'; btn.disabled = true; return; }
-        sub.textContent = st.installed ? '인쇄 → Air PDF로 PDF를 만들어 엽니다 (그림 페이지는 글자 인식)' : '어느 프로그램에서든 인쇄해 PDF로 만들기';
-        btn.textContent = st.installed ? '빼기…' : '추가하기…'; btn.disabled = false;
+        if (!st?.supported) { sub.textContent = '데스크톱 버전에서만 사용할 수 있습니다'; btn.textContent = '추가'; btn.disabled = true; return; }
+        sub.textContent = st.installed ? '인쇄 → Air PDF로 PDF를 생성하여 엽니다 (이미지 페이지는 텍스트 인식)' : '모든 프로그램에서 인쇄하여 PDF로 변환';
+        btn.textContent = st.installed ? '제거…' : '추가…'; btn.disabled = false;
         btn.onclick = async () => { btn.disabled = true; const now = await this.setPrinter(!st.installed); draw(now === null ? st : { supported: true, installed: now }); };
       };
       this.platform.printer.status().then(draw, () => draw(null));
@@ -327,23 +327,23 @@ export class App {
     const btnRow = (label: string, sub: string, text: string, fn: () => void) => h('div', { class: 'set-row' }, h('span', {}, label, sub ? h('small', {}, sub) : null), h('button', { class: 'btn sm', type: 'button', onclick: fn }, text));
     const body = h('div', { class: 'settings' },
       h('section', { class: 'set-sec' }, h('h3', {}, '화면'),
-        btnRow('테마', '밝기와 강조색', '테마 바꾸기…', () => this.themeDialog()),
-        btnRow('단축키', '보기·바꾸기 (F1)', '단축키…', () => this.showShortcuts())),
+        btnRow('테마', '밝기와 강조색', '테마 변경…', () => this.themeDialog()),
+        btnRow('단축키', '확인·변경 (F1)', '단축키…', () => this.showShortcuts())),
       h('section', { class: 'set-sec' }, h('h3', {}, '이미지 → PDF'),
-        row('만들 때 문서 보정·글자 인식 제안 보기', '“다시 묻지 않기”로 숨긴 제안을 다시 켭니다', sug),
-        row('문서 보정 (제안을 숨겼을 때 기본값)', '반듯하게 펴기, 기울기·그늘·대비 바로잡기', defC),
-        row('글자 인식 OCR (제안을 숨겼을 때 기본값)', '찾기·복사가 되도록 글자층을 얹기', defO)),
+        row('변환 시 문서 보정·텍스트 인식 안내 표시', '“다시 표시 안 함”으로 숨긴 안내를 다시 표시합니다', sug),
+        row('문서 보정 (안내를 숨긴 경우 기본값)', '원근·기울기·그림자·대비 보정', defC),
+        row('텍스트 인식 OCR (안내를 숨긴 경우 기본값)', '검색·복사가 가능하도록 텍스트 레이어 추가', defO)),
       h('section', { class: 'set-sec' }, h('h3', {}, '편집'),
-        row('주석 작성자 이름', '메모·형광펜 등에 적힙니다', author)),
+        row('주석 작성자 이름', '메모·형광펜 등의 주석에 기록됩니다', author)),
       hasRecent ? h('section', { class: 'set-sec' }, h('h3', {}, '최근 문서'),
-        row('최근 문서 기록', '끄면 지금까지의 목록도 지웁니다', recOn),
-        row('기간', '이보다 오래전에 연 문서는 목록에서 뺍니다', recDays),
-        row('개수', '목록에 남길 문서 수', recMax),
+        row('최근 문서 기록', '사용하지 않으면 기존 목록도 삭제됩니다', recOn),
+        row('기간', '이 기간보다 오래전에 연 문서는 목록에서 제거됩니다', recDays),
+        row('개수', '목록에 보관할 문서 수', recMax),
         btnRow('목록', '', '최근 문서 보기…', () => this.recentDialog())) : null,
       prnRow ? h('section', { class: 'set-sec' }, h('h3', {}, 'Windows 프린터'), prnRow) : null,
       this.platform.checkUpdate || this.platform.defaultApp ? h('section', { class: 'set-sec' }, h('h3', {}, '프로그램'),
-        this.platform.checkUpdate ? row('자동으로 업데이트 확인', '켤 때 새 버전이 있는지 확인합니다', upd) : null,
-        this.platform.defaultApp ? btnRow('기본 PDF 프로그램', 'PDF 파일을 Air PDF로 열기', '지정하기…', () => this.makeDefault()) : null) : null);
+        this.platform.checkUpdate ? row('자동으로 업데이트 확인', '프로그램 실행 시 새 버전을 확인합니다', upd) : null,
+        this.platform.defaultApp ? btnRow('기본 PDF 프로그램', 'PDF 파일을 Air PDF로 열도록 설정', '지정…', () => this.makeDefault()) : null) : null);
     const r = await dialog({ title: '설정', body, wide: true, buttons: [{ label: '취소', value: false }, { label: '저장', value: true, primary: true }] });
     if (!r?.value) return;
     P.scanSuggest = sug.checked; P.scanDefault = { correct: defC.checked, ocr: defO.checked };
@@ -352,7 +352,7 @@ export class App {
     this.engine.call('setAuthor', [P.author || '사용자']).catch(() => {});
     this.savePrefs(); toast('설정을 저장했습니다.');
   }
-  /** Air PDF 정보: 버전, 바뀐 점·홈페이지·후원, 업데이트 확인 */
+  /** Air PDF 정보: 버전, 변경사항·홈페이지·후원, 업데이트 확인 */
   async about() {
     const ver = this.platform.version ? await this.platform.version().catch(() => '') : '';
     const dark = document.documentElement.getAttribute('data-theme') === 'dark' || (this.prefs.theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
@@ -362,7 +362,7 @@ export class App {
     const body = h('div', { class: 'about' }, h('img', { src: dark ? 'logo-dark.png' : 'logo.png', alt: 'Air PDF' }),
       h('p', { class: 'start-slogan' }, '문서는 가볍게, 작업은 자유롭게'),
       h('p', { class: 'ver' }, ver ? `버전 ${ver}` : '웹판'),
-      links = h('div', { class: 'about-links' }, link('바뀐 점', 'notes'), link('홈페이지', 'home'), link('GitHub', 'gh')),
+      links = h('div', { class: 'about-links' }, link('변경사항', 'notes'), link('홈페이지', 'home'), link('GitHub', 'gh')),
       h('p', { class: 'hint' }, 'PDFium 엔진 · MIT 라이선스 · 무료'));
     // 후원 링크는 홈페이지의 설정을 받아 오는 대로 붙인다 (앱을 다시 내지 않고 링크를 바꿀 수 있게)
     let conf = DONATE;
@@ -396,7 +396,7 @@ export class App {
     if (!D.links.length) return;
     const body = h('div', { class: 'form' }, h('p', {}, D.message),
       h('div', { class: 'donate-links' }, ...D.links.map(l => h('button', { class: 'btn', type: 'button', onclick: () => this.platform.openUrl(l.url) }, l.label))),
-      h('p', { class: 'hint' }, '누르면 브라우저에서 후원 페이지가 열립니다. 감사합니다!'));
+      h('p', { class: 'hint' }, '클릭하면 브라우저에서 후원 페이지가 열립니다. 감사합니다.'));
     await dialog({ title: '♥ Air PDF 후원하기', body, buttons: [{ label: '닫기', value: true, primary: true }] });
   }
 
@@ -429,7 +429,7 @@ export class App {
         this.tb('open', '열기 (Ctrl+O)', () => this.pickAndOpen()),
         this.saveBtn),
       h('div', { class: 'tb-spacer', 'data-tauri-drag-region': '' }, this.winTitle = h('span', { class: 'win-title', 'data-tauri-drag-region': '' })),
-      h('div', { class: 'search-box needs-doc' }, icon('search'), this.searchInput, optBtn('Aa', 'matchCase', '대소문자 구분'), optBtn('낱말', 'wholeWord', '낱말 단위')),
+      h('div', { class: 'search-box needs-doc' }, icon('search'), this.searchInput, optBtn('Aa', 'matchCase', '대소문자 구분'), optBtn('단어', 'wholeWord', '단어 단위')),
       h('div', { class: 'tb-group' }, this.modeBtns, h('button', { class: 'tb more-btn', type: 'button', title: '메뉴', 'aria-label': '메뉴', onclick: () => this.mainMenu() }, icon('more'))));
     // 설치판: 운영체제 제목 표시줄 대신 이 줄이 제목 표시줄이다 (빈 곳을 끌어 창 옮기기, 두 번 눌러 최대화)
     const W = this.platform.win;
@@ -446,7 +446,7 @@ export class App {
       const sync = () => W.isMaximized().then(m => {
         const fs = this.root.classList.contains('fs');
         maxBtn.innerHTML = ''; maxBtn.append(svg(fs ? exitFsIco : m ? restoreIco : maxIco));
-        const t = fs ? '전체 화면 끝내기 (F11)' : m ? '이전 크기로' : '최대화'; maxBtn.title = t; maxBtn.setAttribute('aria-label', t);
+        const t = fs ? '전체 화면 종료 (F11)' : m ? '이전 크기로' : '최대화'; maxBtn.title = t; maxBtn.setAttribute('aria-label', t);
         head.classList.toggle('maxed', m || fs);
       }).catch(() => {});
       this.syncWinBtns = sync;
@@ -476,7 +476,7 @@ export class App {
     this.chrome.addEventListener('pointerleave', hide);
     this.chrome.addEventListener('focusin', show);
     this.chrome.addEventListener('focusout', hide);
-    this.platform.onFullscreen?.(on => { this.root.classList.toggle('fs', on); document.body.classList.toggle('fs', on); this.chrome.classList.remove('peek'); this.syncWinBtns(); if (on) toast('전체 화면 · 마우스를 화면 맨 위에 대면 도구줄이 나옵니다. F11이나 Esc로 끝냅니다.', 3200); });
+    this.platform.onFullscreen?.(on => { this.root.classList.toggle('fs', on); document.body.classList.toggle('fs', on); this.chrome.classList.remove('peek'); this.syncWinBtns(); if (on) toast('전체 화면 · 마우스를 화면 맨 위로 이동하면 도구 모음이 표시됩니다. F11 또는 Esc로 종료합니다.', 3200); });
   }
   /** 아래 막대 오른쪽: 페이지 이동 · 확대/축소 · 맞춤 */
   private buildStatusControls() {
@@ -510,7 +510,7 @@ export class App {
   private async openRecent(path: string) {
     try { await this.openFiles([await this.platform.readPath(path)]); }
     catch {
-      const r = await dialog({ title: '파일을 찾을 수 없습니다', body: h('div', {}, h('p', { class: 'recent-path' }, path), h('p', {}, '옮겨지거나 지워졌을 수 있습니다. 최근 문서 목록에서 뺄까요?')), buttons: [{ label: '그대로 두기', value: false }, { label: '목록에서 빼기', value: true, primary: true }] });
+      const r = await dialog({ title: '파일을 찾을 수 없습니다', body: h('div', {}, h('p', { class: 'recent-path' }, path), h('p', {}, '이동되었거나 삭제되었을 수 있습니다. 최근 문서 목록에서 제거하시겠습니까?')), buttons: [{ label: '유지', value: false }, { label: '목록에서 제거', value: true, primary: true }] });
       if (r?.value) { this.platform.setRecent(this.platform.recent().filter(x => x.path !== path)); this.drawStartRecent(); }
     }
   }
@@ -531,7 +531,7 @@ export class App {
   }
   /** … 메뉴 → 최근 문서: 찾기, 열기, 목록에서 빼기 */
   async recentDialog() {
-    const q = h('input', { class: 'field', type: 'search', placeholder: '이름이나 위치로 찾기', 'aria-label': '최근 문서에서 찾기' }) as HTMLInputElement;
+    const q = h('input', { class: 'field', type: 'search', placeholder: '이름 또는 위치로 검색', 'aria-label': '최근 문서 검색' }) as HTMLInputElement;
     const list = h('div', { class: 'recent recent-all' });
     const fmt = (t: number) => { const d = new Date(t), now = new Date(); const day = 86400000; const diff = Math.floor((new Date(now.toDateString()).getTime() - new Date(d.toDateString()).getTime()) / day); return diff <= 0 ? d.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }) : diff === 1 ? '어제' : diff < 7 ? `${diff}일 전` : d.toLocaleDateString('ko-KR'); };
     let close = () => {};
@@ -539,16 +539,16 @@ export class App {
       const all = this.recentList(), k = q.value.trim().toLowerCase();
       const shown = k ? all.filter(x => x.path.toLowerCase().includes(k)) : all;
       list.innerHTML = '';
-      if (!all.length) { list.append(h('p', { class: 'empty' }, this.recentPrefs.on ? '최근에 연 문서가 없습니다.' : '최근 문서 기록이 꺼져 있습니다. 설정에서 켤 수 있습니다.')); return; }
-      if (!shown.length) { list.append(h('p', { class: 'empty' }, '맞는 문서가 없습니다.')); return; }
+      if (!all.length) { list.append(h('p', { class: 'empty' }, this.recentPrefs.on ? '최근에 연 문서가 없습니다.' : '최근 문서 기록이 사용 중지되어 있습니다. 설정에서 사용하도록 변경할 수 있습니다.')); return; }
+      if (!shown.length) { list.append(h('p', { class: 'empty' }, '일치하는 문서가 없습니다.')); return; }
       for (const it of shown) list.append(h('div', { class: 'recent-line' }, this.recentRow(it, () => close()), h('span', { class: 'recent-when' }, fmt(it.at)),
-        h('button', { class: 'tb sm', type: 'button', title: '목록에서 빼기', 'aria-label': baseName(it.path) + ' 목록에서 빼기', onclick: () => { this.platform.setRecent(this.platform.recent().filter(x => x.path !== it.path)); draw(); this.drawStartRecent(); } }, icon('close'))));
+        h('button', { class: 'tb sm', type: 'button', title: '목록에서 제거', 'aria-label': baseName(it.path) + ' 목록에서 제거', onclick: () => { this.platform.setRecent(this.platform.recent().filter(x => x.path !== it.path)); draw(); this.drawStartRecent(); } }, icon('close'))));
     };
     q.addEventListener('input', draw); draw();
     const r = await dialog({ title: '최근 문서', body: h('div', { class: 'recent-dlg' }, q, list), wide: true, cls: 'recent-modal',
       onOpen: root => { close = () => (root.querySelector('.modal-actions .btn.primary') as HTMLElement)?.click(); q.focus(); },
-      buttons: [{ label: '목록 모두 지우기', value: 'clear', left: true, danger: true }, { label: '설정…', value: 'set' }, { label: '닫기', value: 'close', primary: true }] });
-    if (r?.value === 'clear') { const ok = await dialog({ title: '최근 문서 목록 지우기', body: '목록만 지우고 파일은 그대로 둡니다.', buttons: [{ label: '취소', value: false }, { label: '지우기', value: true, primary: true, danger: true }] }); if (ok?.value) { this.platform.setRecent([]); this.drawStartRecent(); toast('최근 문서 목록을 지웠습니다.'); } }
+      buttons: [{ label: '목록 모두 삭제', value: 'clear', left: true, danger: true }, { label: '설정…', value: 'set' }, { label: '닫기', value: 'close', primary: true }] });
+    if (r?.value === 'clear') { const ok = await dialog({ title: '최근 문서 목록 삭제', body: '목록만 삭제되며 파일은 유지됩니다.', buttons: [{ label: '취소', value: false }, { label: '삭제', value: true, primary: true, danger: true }] }); if (ok?.value) { this.platform.setRecent([]); this.drawStartRecent(); toast('최근 문서 목록을 삭제했습니다.'); } }
     else if (r?.value === 'set') this.settings();
   }
   private buildStart() {
@@ -556,11 +556,11 @@ export class App {
       h('div', { class: 'start-card' },
         h('h1', { class: 'start-logo' }, h('img', { class: 'logo-light', src: 'logo.png', alt: 'Air PDF' }), h('img', { class: 'logo-dark', src: 'logo-dark.png', alt: 'Air PDF' })),
         h('p', { class: 'start-slogan' }, '문서는 가볍게, 작업은 자유롭게'),
-        h('p', { class: 'start-sub' }, '빠르게 보고, 필요할 때만 편집 모드로 수정합니다.'),
+        h('p', { class: 'start-sub' }, '빠르게 열람하고, 필요한 경우에만 편집 모드에서 수정합니다.'),
         h('div', { class: 'start-btns' }, h('button', { class: 'btn primary big', type: 'button', onclick: () => this.pickAndOpen() }, icon('open'), 'PDF 열기'),
-          h('button', { class: 'btn big', type: 'button', onclick: () => import('./tools.ts').then(m => m.imagesToPdf(this)) }, icon('image'), '이미지로 PDF 만들기')),
-        h('p', { class: 'start-hint' }, this.platform.kind === 'web' ? '또는 이 창에 PDF를 끌어다 놓으세요. 파일은 이 컴퓨터 밖으로 나가지 않습니다.' : '또는 이 창에 PDF를 끌어다 놓으세요.'),
-        this.platform.kind === 'web' ? h('p', { class: 'start-hint' }, h('a', { href: 'https://geek-ohmtech.github.io/air-pdf/#download', target: '_blank', rel: 'noopener' }, 'Windows용 설치판 받기'), ' · ', h('a', { href: 'https://geek-ohmtech.github.io/air-pdf/#news', target: '_blank', rel: 'noopener' }, '업데이트 소식')) : null,
+          h('button', { class: 'btn big', type: 'button', onclick: () => import('./tools.ts').then(m => m.imagesToPdf(this)) }, icon('image'), '이미지를 PDF로 변환')),
+        h('p', { class: 'start-hint' }, this.platform.kind === 'web' ? '또는 PDF 파일을 이 창으로 드래그하세요. 파일은 외부로 전송되지 않습니다.' : '또는 PDF 파일을 이 창으로 드래그하세요.'),
+        this.platform.kind === 'web' ? h('p', { class: 'start-hint' }, h('a', { href: 'https://geek-ohmtech.github.io/air-pdf/#download', target: '_blank', rel: 'noopener' }, '데스크톱 버전 다운로드'), ' · ', h('a', { href: 'https://geek-ohmtech.github.io/air-pdf/#news', target: '_blank', rel: 'noopener' }, '업데이트 내역')) : null,
         this.startRecent = h('div', { class: 'recent' }),
         h('div', { class: 'start-keys' },
           ...[['Ctrl+O', '열기'], ['Ctrl+F', '찾기'], ['Ctrl+E', '보기/편집 전환'], ['Ctrl+휠', '확대'], ['F1', '단축키']].map(([k, v]) => h('span', {}, h('kbd', {}, k), ' ', v)))));
@@ -597,19 +597,19 @@ export class App {
       const r = await this.engine.call<{ docId?: number; error?: string }>('open', [f.bytes, pw]);
       if (r.docId) { docId = r.docId; break; }
       if (r.error === 'password') {
-        const v = await promptBox('암호가 걸린 문서', `“${f.name}”을 열려면 암호를 입력하세요.`, '', { type: 'password', ok: '열기', error: tried ? '암호가 맞지 않습니다. 다시 입력하세요.' : undefined });
+        const v = await promptBox('암호로 보호된 문서', `“${f.name}” 문서를 열려면 암호를 입력하세요.`, '', { type: 'password', ok: '열기', error: tried ? '암호가 올바르지 않습니다. 다시 입력하세요.' : undefined });
         if (v === null) return;
         pw = v; tried = true; continue;
       }
-      toast(r.error === 'format' ? `“${f.name}”은 PDF가 아니거나 손상된 파일입니다.` : `“${f.name}”을 열지 못했습니다.`);
+      toast(r.error === 'format' ? `“${f.name}” 파일은 PDF가 아니거나 손상되었습니다.` : `“${f.name}” 파일을 열 수 없습니다.`);
       return;
     }
     const tab = await this.makeTab(docId, f.name, unsaved, unsaved ? null : f.path || f.handle ? { name: f.name, path: f.path, handle: f.handle } : null, f.bytes.length);
     if (f.path) this.addRecent(f.path);
     requestAnimationFrame(() => (window as any).__openMs = performance.now() - t0);
-    if (pw) toast('암호를 확인했습니다. 저장하면 같은 암호가 유지됩니다.');
-    else if (tab.formType === 1) toast('입력란이 있는 문서입니다. 칸을 누르면 바로 입력할 수 있습니다.', 3600);
-    else if (tab.formType >= 2) toast('XFA 양식은 입력을 지원하지 않습니다. 보기만 할 수 있습니다.', 3600);
+    if (pw) toast('암호가 확인되었습니다. 저장 시 동일한 암호가 유지됩니다.');
+    else if (tab.formType === 1) toast('입력 양식이 포함된 문서입니다. 입력란을 클릭하여 바로 입력할 수 있습니다.', 3600);
+    else if (tab.formType >= 2) toast('XFA 양식은 입력을 지원하지 않습니다. 열람만 가능합니다.', 3600);
   }
   /** 엔진에 이미 있는 문서를 새 탭으로 (이미지로 만든 PDF 등) */
   async addTab(docId: number, name: string, dirty: boolean) { await this.makeTab(docId, name, dirty, null, 0); }
@@ -730,7 +730,7 @@ export class App {
       const r = this.tabbarWrap.getBoundingClientRect();
       outside = !!this.platform.tabs && (ev.clientY < r.top - 40 || ev.clientY > r.bottom + 70 || ev.clientX < 0 || ev.clientX > innerWidth || ev.clientY < 0 || ev.clientY > innerHeight);
       ghost!.classList.toggle('out', outside);
-      (ghost!.querySelector('small') as HTMLElement).textContent = outside ? (this.tabs.length > 1 ? '놓으면 새 창으로 · 다른 창 위에 놓으면 합치기' : '다른 Air PDF 창 위에 놓으면 합치기') : '';
+      (ghost!.querySelector('small') as HTMLElement).textContent = outside ? (this.tabs.length > 1 ? '놓으면 새 창으로 분리 · 다른 창 위에 놓으면 병합' : '다른 Air PDF 창 위에 놓으면 병합') : '';
       clear(); to = -1;
       if (!outside) {
         const els = tabEls(); to = els.length;
@@ -754,8 +754,8 @@ export class App {
         const label = await T.windowAt(ev.screenX, ev.screenY);
         if (label) await this.moveTabTo(t, label);
         else if (this.tabs.length > 1) await this.moveTabTo(t, null, ev.screenX, ev.screenY);
-        else toast('탭이 하나뿐인 창은 다른 Air PDF 창 위에 놓아 합칠 수 있습니다.');
-      } catch (err: any) { toast('탭을 옮기지 못했습니다: ' + (err?.message || err)); }
+        else toast('탭이 하나인 창은 다른 Air PDF 창 위에 놓아 병합할 수 있습니다.');
+      } catch (err: any) { toast('탭을 이동할 수 없습니다: ' + (err?.message || err)); }
     };
     el.addEventListener('pointermove', move); el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
   }
@@ -779,14 +779,14 @@ export class App {
       await this.openOne({ name: meta.name || '문서.pdf', bytes, path: meta.path || undefined }, false);
       const d = this.doc;
       if (d) { if (meta.dirty) { d.dirty = true; this.updateTitle(); this.renderTabs(); } if (meta.page) this.goto(meta.page); }
-    } catch (e: any) { toast('탭을 받지 못했습니다: ' + (e?.message || e)); }
+    } catch (e: any) { toast('탭을 가져올 수 없습니다: ' + (e?.message || e)); }
   }
   /** 저장하지 않은 문서를 닫을 때: 저장하고 닫기 / 저장하지 않고 닫기 / 취소 */
   private async askUnsaved(tabs: DocState[]): Promise<'save' | 'discard' | 'cancel'> {
     const many = tabs.length > 1;
     const body = many ? h('div', { class: 'form' }, h('p', {}, '다음 문서에 저장하지 않은 편집 내용이 있습니다.'), h('ul', { class: 'unsaved-list' }, ...tabs.map(t => h('li', {}, t.name))))
-      : `“${tabs[0].name}”에 저장하지 않은 편집 내용이 있습니다. 저장할까요?`;
-    const r = await dialog({ title: '저장하지 않은 변경 사항', body, buttons: [
+      : `“${tabs[0].name}”에 저장하지 않은 편집 내용이 있습니다. 저장하시겠습니까?`;
+    const r = await dialog({ title: '저장하지 않은 변경사항', body, buttons: [
       { label: '취소', value: 'cancel' as const, left: true },
       { label: '저장하지 않고 닫기', value: 'discard' as const, danger: true },
       { label: many ? '모두 저장하고 닫기' : '저장하고 닫기', value: 'save' as const, primary: true }] });
@@ -795,7 +795,7 @@ export class App {
   async save(as: boolean) { const d = this.doc; if (d) await this.saveTab(d, as); }
   /** 탭 하나 저장 (지금 보고 있지 않은 탭도). 저장했으면 true */
   async saveTab(d: DocState, as: boolean): Promise<boolean> {
-    if (!as && !d.dirty && d.target) { toast('바뀐 내용이 없습니다.'); return true; }
+    if (!as && !d.dirty && d.target) { toast('변경된 내용이 없습니다.'); return true; }
     if (d === this.doc) await this.editor?.commitPending();
     const b = busy('저장하는 중…');
     try {
@@ -814,7 +814,7 @@ export class App {
       this.updateTitle(); this.updateStatus(); this.renderTabs();
       toast(`저장했습니다 · ${d.name} (${fmtSize(bytes.length)})`);
       return true;
-    } catch (e: any) { b.done(); toast('저장하지 못했습니다: ' + e.message); return false; }
+    } catch (e: any) { b.done(); toast('저장에 실패했습니다: ' + e.message); return false; }
   }
   markDirty() { if (this.doc && !this.doc.dirty) { this.doc.dirty = true; this.updateTitle(); this.renderTabs(); } this.updateStatus(); }
   updateTitle() {
@@ -860,9 +860,9 @@ export class App {
   /* ───────────── 모드 ───────────── */
   async setMode(m: Mode) {
     if (m === this.mode) return;
-    if (m === 'edit' && !this.doc) { toast('먼저 PDF를 여세요.'); return; }
+    if (m === 'edit' && !this.doc) { toast('먼저 PDF 파일을 여세요.'); return; }
     if (m === 'edit' && this.doc && (this.doc.info.permissions & 8) === 0 && this.doc.info.encrypted) {
-      toast('이 문서는 작성자가 편집을 막아 두었습니다. 그래도 편집 기능은 쓸 수 있지만 원저작자의 뜻을 확인하세요.', 4200);
+      toast('이 문서는 작성자가 편집을 제한한 문서입니다. 편집 기능은 사용할 수 있으나, 원저작자의 허가 여부를 확인하세요.', 4200);
     }
     this.mode = m;
     this.root.classList.toggle('mode-edit', m === 'edit'); this.root.classList.toggle('mode-view', m === 'view');
@@ -952,7 +952,7 @@ export class App {
     });
     if (this.lastQuery === q && !res.cancelled) {
       this.sidebar.searchProgress(q, this.hits.length, 0, 0, true);
-      if (!this.hits.length) toast(`“${q}”을 찾지 못했습니다.`);
+      if (!this.hits.length) toast(`“${q}”에 대한 검색 결과가 없습니다.`);
     }
   }
   gotoHit(n: number) {
@@ -962,7 +962,7 @@ export class App {
     this.view.setHits(this.hitByPage, hit);
     if (hit.rects[0]) { this.view.scrollToRect(hit.page, hit.rects[0]); }
     this.sidebar.markHit(this.hitIdx);
-    this.status.querySelector('.st-hint')!.textContent = `찾기 ${this.hitIdx + 1} / ${this.hits.length}`;
+    this.status.querySelector('.st-hint')!.textContent = `검색 결과 ${this.hitIdx + 1} / ${this.hits.length}`;
   }
   /** 편집으로 문서가 바뀌면 찾기 결과 위치가 틀려지므로 지운다 */
   staleSearch() {
@@ -971,7 +971,7 @@ export class App {
     this.clearSearch();
     this.sidebar.setTabVisible('search', true);
     this.sidebar.searchProgress(q, 0, 0, 0, true);
-    (this.sidebar.panels.get('search')!.querySelector('.search-head') as HTMLElement).textContent = `문서가 바뀌어 “${q}” 찾기 결과를 지웠습니다. 찾기 칸에서 Enter를 누르면 다시 찾습니다.`;
+    (this.sidebar.panels.get('search')!.querySelector('.search-head') as HTMLElement).textContent = `문서가 변경되어 “${q}” 검색 결과를 초기화했습니다. 검색란에서 Enter 키를 누르면 다시 검색합니다.`;
     (this.sidebar.panels.get('search')!.querySelector('.search-list') as HTMLElement).innerHTML = '';
   }
   clearSearch() {
@@ -991,20 +991,20 @@ export class App {
       { label: '저장', icon: 'save', hint: 'Ctrl+S', action: () => this.save(false), disabled: !this.doc },
       { label: '다른 이름으로 저장…', icon: 'save', hint: 'Ctrl+Shift+S', action: () => this.save(true), disabled: !this.doc },
       { label: '인쇄…', icon: 'print', hint: 'Ctrl+P', action: () => this.print(), disabled: !this.doc }, '-',
-      { label: '이미지로 PDF 만들기…', icon: 'image', action: () => import('./tools.ts').then(m => m.imagesToPdf(this)) },
+      { label: '이미지를 PDF로 변환…', icon: 'image', action: () => import('./tools.ts').then(m => m.imagesToPdf(this)) },
       { label: '페이지를 이미지로 내보내기…', icon: 'extract', action: () => import('./tools.ts').then(m => m.exportImages(this)), disabled: !this.doc },
-      { label: 'PDF 용량 줄이기…', icon: 'compress', action: () => import('./tools.ts').then(m => m.compressPdf(this)), disabled: !this.doc },
+      { label: 'PDF 압축…', icon: 'compress', action: () => import('./tools.ts').then(m => m.compressPdf(this)), disabled: !this.doc },
       { label: '페이지 추출…', icon: 'extract', hint: this.shortcuts.label('extract'), action: () => import('./tools.ts').then(m => m.extractPages(this)), disabled: !this.doc },
-      { label: '빈 페이지 지우기…', icon: 'trash', hint: this.shortcuts.label('blankPages'), action: () => import('./tools.ts').then(m => m.removeBlankPages(this)), disabled: !this.doc },
-      { label: this.doc?.info.encrypted ? '암호 바꾸기·없애기…' : '암호 걸기…', icon: 'lock', action: () => this.pageEditor().then(ed => ed.passwordDialog()), disabled: !this.doc },
-      { label: 'PDF 나누기…', icon: 'split', hint: this.shortcuts.label('split'), action: () => import('./tools.ts').then(m => m.splitPdf(this)), disabled: !this.doc },
-      { label: 'PDF 여러 개 합치기…', icon: 'merge', action: () => import('./tools.ts').then(m => m.mergeFiles(this)) },
-      { label: '여러 파일 한꺼번에 처리…', icon: 'layers', hint: this.shortcuts.label('batch'), action: () => import('./tools.ts').then(m => m.batchProcess(this)) }, '-',
+      { label: '빈 페이지 삭제…', icon: 'trash', hint: this.shortcuts.label('blankPages'), action: () => import('./tools.ts').then(m => m.removeBlankPages(this)), disabled: !this.doc },
+      { label: this.doc?.info.encrypted ? '암호 변경·해제…' : '암호 설정…', icon: 'lock', action: () => this.pageEditor().then(ed => ed.passwordDialog()), disabled: !this.doc },
+      { label: 'PDF 분할…', icon: 'split', hint: this.shortcuts.label('split'), action: () => import('./tools.ts').then(m => m.splitPdf(this)), disabled: !this.doc },
+      { label: 'PDF 병합…', icon: 'merge', action: () => import('./tools.ts').then(m => m.mergeFiles(this)) },
+      { label: '일괄 처리…', icon: 'layers', hint: this.shortcuts.label('batch'), action: () => import('./tools.ts').then(m => m.batchProcess(this)) }, '-',
       { label: '문서 닫기', icon: 'close', hint: 'Ctrl+W', action: () => this.closeDoc(), disabled: !this.doc }, '-',
-      { label: '두 페이지씩 보기', icon: 'spread', action: () => { this.prefs.spread = !this.prefs.spread; this.savePrefs(); this.view.setSpread(this.prefs.spread); }, checked: this.prefs.spread },
-      { label: '야간 보기 (색 반전)', icon: 'moon', action: () => { this.prefs.night = !this.prefs.night; this.savePrefs(); this.view.setNight(this.prefs.night); }, checked: this.prefs.night },
+      { label: '두 페이지 보기', icon: 'spread', action: () => { this.prefs.spread = !this.prefs.spread; this.savePrefs(); this.view.setSpread(this.prefs.spread); }, checked: this.prefs.spread },
+      { label: '야간 모드 (색 반전)', icon: 'moon', action: () => { this.prefs.night = !this.prefs.night; this.savePrefs(); this.view.setNight(this.prefs.night); }, checked: this.prefs.night },
       { label: '전체 화면', icon: 'full', hint: 'F11', action: () => this.platform.toggleFullscreen() },
-      { label: '테마…', icon: 'theme', hint: ({ system: '시스템', light: '밝게', dark: '어둡게' } as any)[this.prefs.theme], action: () => this.themeDialog() }, '-',
+      { label: '테마…', icon: 'theme', hint: ({ system: '시스템', light: '밝은 테마', dark: '어두운 테마' } as any)[this.prefs.theme], action: () => this.themeDialog() }, '-',
       { label: '문서 정보', icon: 'info', action: () => this.docInfo(), disabled: !this.doc },
       { label: '설정…', icon: 'settings', hint: this.shortcuts.label('settings'), action: () => this.settings() },
       { label: '단축키', icon: 'keyboard', hint: 'F1', action: () => this.showShortcuts() },
@@ -1021,7 +1021,7 @@ export class App {
       h('span', { class: 'st-mode ' + this.mode }, this.mode === 'edit' ? '편집 모드' : '보기 모드'),
       d ? null : h('span', { class: 'st-pg' }, '문서 없음'),
       d?.info.encrypted ? h('span', { class: 'st-lock', title: '암호로 보호된 문서' }, icon('lock'), '암호') : null,
-      h('span', { class: 'st-hint' }, selText ? `${selText.length}자 선택됨 · Ctrl+C 복사` : (this.mode === 'edit' ? this.editor?.hint() : '') || (d ? (d.formType === 1 ? '입력란을 눌러 바로 입력 · ' : '') + '글자를 끌어 선택 · 빈 곳을 끌어 넘기기 · Ctrl+휠 확대' : '')),
+      h('span', { class: 'st-hint' }, selText ? `${selText.length}자 선택됨 · Ctrl+C 복사` : (this.mode === 'edit' ? this.editor?.hint() : '') || (d ? (d.formType === 1 ? '입력란을 클릭하여 입력 · ' : '') + '텍스트를 드래그하여 선택 · 빈 공간을 드래그하여 스크롤 · Ctrl+휠 확대/축소' : '')),
       h('span', { class: 'st-sp' }),
       d && d.size ? h('span', { class: 'st-size' }, fmtSize(d.size)) : null,
     ];
@@ -1033,8 +1033,8 @@ export class App {
     const row = (k: string, v: string) => h('tr', {}, h('th', {}, k), h('td', {}, v || '—'));
     const p0 = i.pages[0];
     dialog({ title: '문서 정보', wide: true, body: h('table', { class: 'info-table' },
-      row('파일', d.name), row('제목', i.title), row('작성자', i.author), row('주제', i.subject), row('만든 프로그램', i.creator), row('PDF 생성기', i.producer),
-      row('만든 날', date(i.created)), row('수정한 날', date(i.modified)), row('PDF 버전', i.version), row('페이지 수', String(i.pageCount)),
+      row('파일', d.name), row('제목', i.title), row('작성자', i.author), row('주제', i.subject), row('작성 프로그램', i.creator), row('PDF 생성기', i.producer),
+      row('생성일', date(i.created)), row('수정일', date(i.modified)), row('PDF 버전', i.version), row('페이지 수', String(i.pageCount)),
       row('첫 페이지 크기', p0 ? `${(p0.w / 72 * 25.4).toFixed(0)} × ${(p0.h / 72 * 25.4).toFixed(0)} mm` : ''), row('파일 크기', `${(d.size / 1048576).toFixed(2)} MB`),
       row('보안', i.encrypted ? '암호로 보호됨' : '없음')),
       buttons: [{ label: '닫기', value: true, primary: true }] });
@@ -1045,9 +1045,9 @@ export class App {
     const sel = this.view.selectedText();
     menu({ x: e.clientX, y: e.clientY }, [
       { label: '복사', icon: 'copy', hint: 'Ctrl+C', action: () => this.copy(), disabled: !sel },
-      { label: '이 페이지 글자 모두 선택', hint: 'Ctrl+A', action: () => this.view.selectAllOnPage(page) },
+      { label: '이 페이지의 텍스트 모두 선택', hint: 'Ctrl+A', action: () => this.view.selectAllOnPage(page) },
       { label: `“${sel.slice(0, 16)}${sel.length > 16 ? '…' : ''}” 찾기`, icon: 'search', action: () => { this.searchInput.value = sel; this.search(sel); }, disabled: !sel || sel.length > 80 }, '-',
-      { label: '편집 모드로', icon: 'edit', hint: 'Ctrl+E', action: () => this.setMode('edit') },
+      { label: '편집 모드로 전환', icon: 'edit', hint: 'Ctrl+E', action: () => this.setMode('edit') },
     ]);
   }
   async copy() {
@@ -1070,12 +1070,12 @@ export class App {
       h('div', { class: 'row' }, radio('pr-range', 'all', true, `전체 (${n}페이지)`), radio('pr-range', 'cur', false, `현재 페이지 (${this.view.current + 1})`),
         h('label', { class: 'chk' }, h('input', { type: 'radio', name: 'pr-range', value: 'some' }), ' 지정 ', rangeIn)),
       h('label', { class: 'lbl' }, '크기'),
-      h('div', { class: 'row' }, radio('pr-fit', 'fit', P.fit === 'fit', '용지에 맞추기', '(여백 안에 페이지 전체가 들어가게)'), radio('pr-fit', 'actual', P.fit === 'actual', '실제 크기')),
+      h('div', { class: 'row' }, radio('pr-fit', 'fit', P.fit === 'fit', '용지에 맞추기', '(여백 안에 페이지 전체를 맞춤)'), radio('pr-fit', 'actual', P.fit === 'actual', '실제 크기')),
       h('label', { class: 'lbl' }, '색상'),
       h('div', { class: 'row' }, radio('pr-color', 'color', P.color === 'color', '컬러'), radio('pr-color', 'gray', P.color === 'gray', '회색조'), radio('pr-color', 'bw', P.color === 'bw', '흑백')),
       h('label', { class: 'lbl' }, '품질'),
-      h('div', { class: 'row' }, radio('pr-q', 'std', P.quality === 'std', '표준', '(200dpi)'), radio('pr-q', 'high', P.quality === 'high', '고품질', '(300dpi, 준비가 느림)')),
-      h('p', { class: 'hint' }, '흑백: 글자·선은 또렷한 검정으로, 사진·그림은 신문 사진처럼 망점으로 바꿔 보냅니다. 팩스로 보내거나 흑백으로 복사·인쇄할 때 알맞습니다.'));
+      h('div', { class: 'row' }, radio('pr-q', 'std', P.quality === 'std', '표준', '(200dpi)'), radio('pr-q', 'high', P.quality === 'high', '고품질', '(300dpi, 준비 시간이 길어짐)')),
+      h('p', { class: 'hint' }, '흑백: 텍스트와 선은 선명한 검정으로, 사진과 이미지는 망점(하프톤)으로 변환하여 출력합니다. 팩스 전송이나 흑백 복사·인쇄에 적합합니다.'));
     rangeIn.addEventListener('focus', () => ((body.querySelector('input[value="some"]') as HTMLInputElement).checked = true));
     const pick = () => {
       const v = (q: string) => (body.querySelector(`input[name="${q}"]:checked`) as HTMLInputElement).value;
@@ -1088,10 +1088,10 @@ export class App {
     if (o.range === 'cur') pages = [this.view.current];
     else if (o.range === 'some') {
       pages = parseRange(o.text, n);
-      if (!pages.length) { toast('인쇄할 페이지를 “1-3, 5”처럼 적어 주세요.'); return; }
+      if (!pages.length) { toast('인쇄할 페이지를 “1-3, 5” 형식으로 입력하세요.'); return; }
     } else pages = Array.from({ length: n }, (_, i) => i);
     this.prefs.print = { fit: o.fit, color: o.color, quality: o.quality }; this.savePrefs();
-    if (pages.length > 60 && !(await confirmBox('인쇄', `${pages.length}페이지를 인쇄용으로 준비합니다. 시간이 조금 걸릴 수 있습니다.`, '계속'))) return;
+    if (pages.length > 60 && !(await confirmBox('인쇄', `${pages.length}페이지를 인쇄용으로 준비합니다. 다소 시간이 걸릴 수 있습니다.`, '계속'))) return;
     const root = await this.preparePrint(pages, o);
     if (!root) return;
     const cleanup = () => { root.querySelectorAll('img').forEach(i => URL.revokeObjectURL((i as HTMLImageElement).src)); root.remove(); document.getElementById('print-page-style')?.remove(); window.removeEventListener('afterprint', cleanup); };
@@ -1146,34 +1146,34 @@ export class App {
       { id: 'save', group: '파일', label: '저장', keys: ['Ctrl+S'], run: () => this.save(false), allowTyping: true },
       { id: 'saveAs', group: '파일', label: '다른 이름으로 저장', keys: ['Ctrl+Shift+S'], run: () => this.save(true), allowTyping: true },
       { id: 'print', group: '파일', label: '인쇄', keys: ['Ctrl+P'], run: () => this.print(), when: doc, allowTyping: true },
-      { id: 'compress', group: '파일', label: 'PDF 용량 줄이기', keys: ['Ctrl+Shift+M'], run: () => tools((m: any) => m.compressPdf(this)), when: doc },
-      { id: 'split', group: '파일', label: 'PDF 나누기', keys: ['Ctrl+Shift+D'], run: () => tools((m: any) => m.splitPdf(this)), when: doc },
-      { id: 'batch', group: '파일', label: '여러 파일 한꺼번에 처리 (보정·OCR·용량)', keys: ['Ctrl+Alt+B'], run: () => tools((m: any) => m.batchProcess(this)) },
-      { id: 'img2pdf', group: '파일', label: '이미지로 PDF 만들기', keys: ['Ctrl+Shift+I'], run: () => tools((m: any) => m.imagesToPdf(this)) },
+      { id: 'compress', group: '파일', label: 'PDF 압축', keys: ['Ctrl+Shift+M'], run: () => tools((m: any) => m.compressPdf(this)), when: doc },
+      { id: 'split', group: '파일', label: 'PDF 분할', keys: ['Ctrl+Shift+D'], run: () => tools((m: any) => m.splitPdf(this)), when: doc },
+      { id: 'batch', group: '파일', label: '일괄 처리 (보정·OCR·압축)', keys: ['Ctrl+Alt+B'], run: () => tools((m: any) => m.batchProcess(this)) },
+      { id: 'img2pdf', group: '파일', label: '이미지를 PDF로 변환', keys: ['Ctrl+Shift+I'], run: () => tools((m: any) => m.imagesToPdf(this)) },
       { id: 'pdf2img', group: '파일', label: '페이지를 이미지로 내보내기', keys: ['Ctrl+Shift+E'], run: () => tools((m: any) => m.exportImages(this)), when: doc },
       { id: 'info', group: '파일', label: '문서 정보', keys: ['Ctrl+D'], run: () => this.docInfo(), when: doc },
       { id: 'closeTab', group: '탭', label: '탭 닫기', keys: ['Ctrl+W', 'Ctrl+F4'], run: () => this.closeDoc(), allowTyping: true },
       { id: 'nextTab', group: '탭', label: '다음 탭', keys: ['Ctrl+Tab', 'Ctrl+PageDown'], run: () => this.cycleTab(1), allowTyping: true },
       { id: 'prevTab', group: '탭', label: '이전 탭', keys: ['Ctrl+Shift+Tab', 'Ctrl+PageUp'], run: () => this.cycleTab(-1), allowTyping: true },
       ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => ({ id: 'tab' + n, group: '탭', label: n === 9 ? '마지막 탭' : `${n}번째 탭`, keys: ['Alt+' + n], run: () => { const t = n === 9 ? this.tabs[this.tabs.length - 1] : this.tabs[n - 1]; if (t) this.activate(t); } })),
-      { id: 'mode', group: '보기', label: '보기 ↔ 편집 모드', keys: ['Ctrl+E'], run: () => this.setMode(this.mode === 'edit' ? 'view' : 'edit'), allowTyping: true },
+      { id: 'mode', group: '보기', label: '보기 ↔ 편집 모드 전환', keys: ['Ctrl+E'], run: () => this.setMode(this.mode === 'edit' ? 'view' : 'edit'), allowTyping: true },
       { id: 'settings', group: '보기', label: '설정', keys: ['Ctrl+,'], run: () => this.settings() },
       { id: 'recent', group: '파일', label: '최근 문서', keys: ['Alt+R'], run: () => { if (this.platform.kind !== 'web') this.recentDialog(); } },
       { id: 'organizer', group: '보기', label: '페이지 구성 보기', keys: ['Ctrl+Shift+G'], run: () => this.organizer.toggle(), when: doc, allowTyping: true },
-      { id: 'sidebar', group: '보기', label: '탐색 패널 보이기/숨기기', keys: ['F12', 'Ctrl+Shift+B'], run: () => this.toggleSidebar(), allowTyping: true },
+      { id: 'sidebar', group: '보기', label: '탐색 패널 표시/숨기기', keys: ['F12', 'Ctrl+Shift+B'], run: () => this.toggleSidebar(), allowTyping: true },
       { id: 'fullscreen', group: '보기', label: '전체 화면', keys: ['F11'], run: () => this.platform.toggleFullscreen(), allowTyping: true },
       { id: 'zoomIn', group: '보기', label: '확대', keys: ['Ctrl+=', 'Ctrl+Shift+='], run: () => this.zoomStep(1), when: doc },
       { id: 'zoomOut', group: '보기', label: '축소', keys: ['Ctrl+-'], run: () => this.zoomStep(-1), when: doc },
       { id: 'fitPage', group: '보기', label: '페이지 전체 맞춤', keys: ['Ctrl+0'], run: () => this.setFit('page'), when: doc },
       { id: 'actual', group: '보기', label: '실제 크기', keys: ['Ctrl+1'], run: () => this.view.setZoom(96 / 72), when: doc },
       { id: 'fitWidth', group: '보기', label: '페이지 너비 맞춤', keys: ['Ctrl+2'], run: () => this.setFit('width'), when: doc },
-      { id: 'spread', group: '보기', label: '두 페이지씩 보기', keys: ['Ctrl+3'], run: () => { this.prefs.spread = !this.prefs.spread; this.savePrefs(); this.view.setSpread(this.prefs.spread); }, when: doc },
-      { id: 'night', group: '보기', label: '야간 보기', keys: ['Ctrl+Shift+Y'], run: () => { this.prefs.night = !this.prefs.night; this.savePrefs(); this.view.setNight(this.prefs.night); } },
-      { id: 'keys', group: '보기', label: '단축키 보기·바꾸기', keys: ['F1', '?'], run: () => this.showShortcuts() },
+      { id: 'spread', group: '보기', label: '두 페이지 보기', keys: ['Ctrl+3'], run: () => { this.prefs.spread = !this.prefs.spread; this.savePrefs(); this.view.setSpread(this.prefs.spread); }, when: doc },
+      { id: 'night', group: '보기', label: '야간 모드', keys: ['Ctrl+Shift+Y'], run: () => { this.prefs.night = !this.prefs.night; this.savePrefs(); this.view.setNight(this.prefs.night); } },
+      { id: 'keys', group: '보기', label: '단축키 확인·변경', keys: ['F1', '?'], run: () => this.showShortcuts() },
       { id: 'nextPage', group: '이동', label: '다음 페이지', keys: ['PageDown'], run: () => this.goto(this.view.current + 1), when: doc },
       { id: 'prevPage', group: '이동', label: '이전 페이지', keys: ['PageUp'], run: () => this.goto(this.view.current - 1), when: doc },
-      { id: 'nextPageArrow', group: '이동', label: '다음 페이지 (→, 선택한 것이 없을 때)', keys: ['ArrowRight'], run: () => this.goto(this.view.current + 1), when: noHScroll },
-      { id: 'prevPageArrow', group: '이동', label: '이전 페이지 (←, 선택한 것이 없을 때)', keys: ['ArrowLeft'], run: () => this.goto(this.view.current - 1), when: noHScroll },
+      { id: 'nextPageArrow', group: '이동', label: '다음 페이지 (→, 선택 항목이 없을 때)', keys: ['ArrowRight'], run: () => this.goto(this.view.current + 1), when: noHScroll },
+      { id: 'prevPageArrow', group: '이동', label: '이전 페이지 (←, 선택 항목이 없을 때)', keys: ['ArrowLeft'], run: () => this.goto(this.view.current - 1), when: noHScroll },
       { id: 'nextPageN', group: '이동', label: '다음 페이지 (보기 모드)', keys: ['N'], run: () => this.goto(this.view.current + 1), when: () => doc() && this.mode === 'view' },
       { id: 'prevPageP', group: '이동', label: '이전 페이지 (보기 모드)', keys: ['P'], run: () => this.goto(this.view.current - 1), when: () => doc() && this.mode === 'view' },
       { id: 'nextPage2', group: '이동', label: '다음 페이지 (편집 모드에서도)', keys: ['Alt+ArrowDown'], run: () => this.goto(this.view.current + 1), when: doc },
@@ -1181,18 +1181,18 @@ export class App {
       { id: 'first', group: '이동', label: '첫 페이지', keys: ['Home', 'Ctrl+Home'], run: () => this.goto(0), when: doc },
       { id: 'last', group: '이동', label: '마지막 페이지', keys: ['End', 'Ctrl+End'], run: () => this.goto(this.doc!.info.pageCount - 1), when: doc },
       { id: 'goto', group: '이동', label: '페이지 번호로 이동', keys: ['Ctrl+G'], run: () => this.pageInput.focus(), when: doc, allowTyping: true },
-      { id: 'down', group: '이동', label: '조금 아래로', keys: ['J'], run: () => { this.view.el.scrollTop += 60; }, when: () => doc() && this.mode === 'view' },
-      { id: 'up', group: '이동', label: '조금 위로', keys: ['K'], run: () => { this.view.el.scrollTop -= 60; }, when: () => doc() && this.mode === 'view' },
+      { id: 'down', group: '이동', label: '아래로 스크롤', keys: ['J'], run: () => { this.view.el.scrollTop += 60; }, when: () => doc() && this.mode === 'view' },
+      { id: 'up', group: '이동', label: '위로 스크롤', keys: ['K'], run: () => { this.view.el.scrollTop -= 60; }, when: () => doc() && this.mode === 'view' },
       { id: 'find', group: '찾기', label: '찾기', keys: ['Ctrl+F'], run: () => { this.searchInput.focus(); this.searchInput.select(); const s = this.view.selectedText(); if (s && s.length < 80) this.searchInput.value = s; }, when: doc, allowTyping: true },
       { id: 'findNext', group: '찾기', label: '다음 찾기', keys: ['F3'], run: () => { this.hits.length ? this.gotoHit(this.hitIdx + 1) : this.searchInput.focus(); }, when: doc, allowTyping: true },
       { id: 'findPrev', group: '찾기', label: '이전 찾기', keys: ['Shift+F3'], run: () => { if (this.hits.length) this.gotoHit(this.hitIdx - 1); }, when: doc, allowTyping: true },
-      { id: 'undo', group: '편집', label: '되돌리기', keys: ['Ctrl+Z'], run: ed(e => e.undo()), when: () => !!this.editor && doc() },
-      { id: 'redo', group: '편집', label: '다시 하기', keys: ['Ctrl+Y', 'Ctrl+Shift+Z'], run: ed(e => e.redo()), when: () => !!this.editor && doc() },
-      { id: 'bold', group: '편집', label: '굵게 (고른 글자)', keys: ['Ctrl+B'], run: ed(e => e.toggleFormat('bold')), when: edit },
-      { id: 'italic', group: '편집', label: '기울임 (고른 글자)', keys: ['Ctrl+I'], run: ed(e => e.toggleFormat('italic')), when: edit },
-      { id: 'underline', group: '편집', label: '밑줄 (고른 글자)', keys: ['Ctrl+U'], run: ed(e => e.toggleFormat('underline')), when: edit },
-      { id: 'copy', group: '편집', label: '선택한 글자 복사', keys: ['Ctrl+C'], run: () => this.copy(), when: () => !!this.view.sel },
-      { id: 'selectAll', group: '편집', label: '이 페이지 글자 모두 선택', keys: ['Ctrl+A'], run: () => this.view.selectAllOnPage(this.view.current), when: () => doc() && this.mode === 'view' },
+      { id: 'undo', group: '편집', label: '실행 취소', keys: ['Ctrl+Z'], run: ed(e => e.undo()), when: () => !!this.editor && doc() },
+      { id: 'redo', group: '편집', label: '다시 실행', keys: ['Ctrl+Y', 'Ctrl+Shift+Z'], run: ed(e => e.redo()), when: () => !!this.editor && doc() },
+      { id: 'bold', group: '편집', label: '굵게 (선택한 텍스트)', keys: ['Ctrl+B'], run: ed(e => e.toggleFormat('bold')), when: edit },
+      { id: 'italic', group: '편집', label: '기울임 (선택한 텍스트)', keys: ['Ctrl+I'], run: ed(e => e.toggleFormat('italic')), when: edit },
+      { id: 'underline', group: '편집', label: '밑줄 (선택한 텍스트)', keys: ['Ctrl+U'], run: ed(e => e.toggleFormat('underline')), when: edit },
+      { id: 'copy', group: '편집', label: '선택한 텍스트 복사', keys: ['Ctrl+C'], run: () => this.copy(), when: () => !!this.view.sel },
+      { id: 'selectAll', group: '편집', label: '이 페이지의 텍스트 모두 선택', keys: ['Ctrl+A'], run: () => this.view.selectAllOnPage(this.view.current), when: () => doc() && this.mode === 'view' },
       { id: 'arrangeFront', group: '편집', label: '맨 앞으로 가져오기', keys: ['Ctrl+Alt+Home'], run: ed(e => e.arrange('front')), when: edit },
       { id: 'arrangeForward', group: '편집', label: '앞으로 가져오기', keys: ['Ctrl+Alt+]'], run: ed(e => e.arrange('forward')), when: edit },
       { id: 'arrangeBackward', group: '편집', label: '뒤로 보내기', keys: ['Ctrl+Alt+['], run: ed(e => e.arrange('backward')), when: edit },
@@ -1202,18 +1202,18 @@ export class App {
       { id: 'rotAll', group: '페이지', label: '모든 페이지 오른쪽으로 회전', keys: ['Ctrl+Shift+]'], run: ed(e => e.rotate(1, 'all')), when: doc },
       { id: 'blank', group: '페이지', label: '빈 페이지 삽입', keys: ['Ctrl+Shift+N'], run: ed(e => e.insertBlank()), when: doc },
       { id: 'delPage', group: '페이지', label: '페이지 삭제 (현재·선택한 페이지)', keys: ['Ctrl+Delete'], run: ed(e => e.deletePages()), when: doc },
-      { id: 'merge', group: '페이지', label: '다른 PDF 삽입 (합치기)', keys: ['Ctrl+Shift+O'], run: ed(e => e.mergePdf()), when: doc },
-      { id: 'blankPages', group: '페이지', label: '빈 페이지 지우기', keys: [], run: () => tools((m: any) => m.removeBlankPages(this)), when: doc },
+      { id: 'merge', group: '페이지', label: '다른 PDF 삽입 (병합)', keys: ['Ctrl+Shift+O'], run: ed(e => e.mergePdf()), when: doc },
+      { id: 'blankPages', group: '페이지', label: '빈 페이지 삭제', keys: [], run: () => tools((m: any) => m.removeBlankPages(this)), when: doc },
       { id: 'extract', group: '페이지', label: '페이지 추출', keys: ['Ctrl+Shift+X'], run: () => tools((m: any) => m.extractPages(this)), when: doc },
     );
     const tool = (id: string, label: string, key: string, group = '편집 도구') => ({ id: 'tool.' + id, group, label, keys: key ? key.split('|') : [], run: () => this.editor?.setTool(id as any), when: edit });
     S.add(
-      tool('select', '선택', 'V|A'), tool('editText', '글자 수정', 'E'), tool('addText', '글자 추가', 'T'), tool('textbox', '글상자', 'G'),
+      tool('select', '선택', 'V|A'), tool('editText', '텍스트 편집', 'E'), tool('addText', '텍스트 추가', 'T'), tool('textbox', '텍스트 상자', 'G'),
       tool('image', '이미지', 'I'), tool('table', '표', 'B'), tool('rect', '사각형', 'R'), tool('ellipse', '원', 'O'), tool('line', '선', 'L'),
-      tool('free', '자유선', 'F'), tool('check', '체크 표시', 'C'), tool('mosaic', '모자이크', 'M'), tool('redact', '영역 삭제', 'X'),
+      tool('free', '자유 곡선', 'F'), tool('check', '체크 표시', 'C'), tool('mosaic', '모자이크', 'M'), tool('redact', '영역 삭제', 'X'),
       tool('aselect', '주석 선택', 'Shift+A', '주석 도구'), tool('highlight', '형광펜', 'H', '주석 도구'), tool('underline', '밑줄', 'U', '주석 도구'),
       tool('strike', '취소선', 'S', '주석 도구'), tool('note', '메모', 'N', '주석 도구'), tool('pen', '펜', 'D', '주석 도구'),
-      tool('arect', '사각 표시', 'Shift+R', '주석 도구'), tool('aellipse', '원 표시', 'Shift+O', '주석 도구'),
+      tool('arect', '사각형 표시', 'Shift+R', '주석 도구'), tool('aellipse', '타원 표시', 'Shift+O', '주석 도구'),
     );
     document.addEventListener('keydown', e => {
       if (document.querySelector('.modal-back')) return;
@@ -1227,7 +1227,7 @@ export class App {
   }
   private bindDrop() {
     let depth = 0;
-    const zone = h('div', { class: 'dropzone', hidden: true }, h('div', {}, icon('open'), h('span', {}, 'PDF는 새 탭으로 열고, 이미지는 PDF로 만듭니다')));
+    const zone = h('div', { class: 'dropzone', hidden: true }, h('div', {}, icon('open'), h('span', {}, 'PDF는 새 탭으로 열고, 이미지는 PDF로 변환합니다')));
     document.body.append(zone);
     const isFiles = (e: DragEvent) => [...(e.dataTransfer?.types || [])].includes('Files');
     window.addEventListener('dragenter', e => { if (!isFiles(e)) return; depth++; zone.hidden = false; });
@@ -1249,7 +1249,7 @@ export class App {
       const read = async (ps: string[]) => (await Promise.all(ps.map(p => this.platform.readPath(p).catch(() => null)))).filter(Boolean) as OpenedFile[];
       const asFile = (f: OpenedFile) => new File([f.bytes as BlobPart], f.name, { type: isPdf(f.name) ? 'application/pdf' : 'image/' + (f.name.split('.').pop()!.toLowerCase().replace('jpg', 'jpeg')) });
       const pdfs = ev.paths.filter(isPdf), imgs = ev.paths.filter(isImg);
-      if (!pdfs.length && !imgs.length) { toast('PDF나 이미지 파일만 열 수 있습니다.'); return; }
+      if (!pdfs.length && !imgs.length) { toast('PDF 또는 이미지 파일만 열 수 있습니다.'); return; }
       if (at !== null) { this.sidebar.onDropFiles((await read([...pdfs, ...imgs])).map(asFile), at); return; }
       if (pdfs.length) await this.openFiles(await read(pdfs));
       else if (this.mode === 'edit' && this.doc) this.editor?.dropImages((await read(imgs)).map(asFile));
@@ -1264,7 +1264,7 @@ export class App {
       if (pdfs.length) this.openFiles(await Promise.all(pdfs.map(async f => ({ name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) }))));
       else if (imgs.length && this.mode === 'edit' && this.doc) this.editor?.dropImages(imgs);
       else if (imgs.length) import('./tools.ts').then(m => m.imagesToPdf(this, imgs));
-      else if (files.length) toast('PDF나 이미지 파일만 열 수 있습니다.');
+      else if (files.length) toast('PDF 또는 이미지 파일만 열 수 있습니다.');
     });
   }
 }

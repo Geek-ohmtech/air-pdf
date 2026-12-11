@@ -40,7 +40,7 @@ export function createDesktop(): Platform {
     listFonts: () => invoke<{ family: string; path: string; index: number; korean: boolean }[]>('list_fonts'),
     async fontBytes(path: string) { return (await readPath(path)).bytes; },
     async pickImages() {
-      const r = await open({ multiple: true, filters: [{ name: '그림', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp'] }] });
+      const r = await open({ multiple: true, filters: [{ name: '이미지', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp'] }] });
       if (!r) return [];
       const paths = Array.isArray(r) ? r : [r];
       return Promise.all(paths.map(async pth => { const f = await readPath(pth); return new File([f.bytes as BlobPart], f.name); }));

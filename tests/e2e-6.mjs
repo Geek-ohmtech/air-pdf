@@ -33,17 +33,17 @@ await page.keyboard.press('Escape');
 console.log('거꾸로 된 페이지 + OCR (바로 세우기)');
 await ev(async () => { const a = window.__app; await a.engine.call('rotatePage', [a.doc.id, a.view.pages[2].key, 2]); await a.reloadPages(2); });
 await page.waitForTimeout(500);
-await page.click('.rb-tab[data-t="tools"]'); await page.click('.rt:has-text("글자 인식")');
+await page.click('.rb-tab[data-t="tools"]'); await page.click('.rt:has-text("텍스트 인식")');
 await page.waitForSelector('.modal select');
 await page.click('.modal .btn.primary');
 await waitIdle();
-ok(/1페이지는 바로 세웠습니다/.test(await page.textContent('#toast')), '거꾸로 된 페이지를 바로 세운 뒤 인식: ' + await page.textContent('#toast'));
+ok(/1페이지는 방향을 보정했습니다/.test(await page.textContent('#toast')), '거꾸로 된 페이지를 바로 세운 뒤 인식: ' + await page.textContent('#toast'));
 const firstText = await ev(async () => (await window.__app.engine.call('textData', [window.__app.doc.id, 2])).text);
 const n1 = (await runsOf(2)).filter(r => r.invisible).length;
 ok(n1 > 5, `글자층 ${n1}줄`);
 
 console.log('다시 OCR');
-await page.click('.rt:has-text("글자 인식")'); await page.waitForSelector('.modal select');
+await page.click('.rt:has-text("텍스트 인식")'); await page.waitForSelector('.modal select');
 await page.click('.modal .btn.primary');
 const done2 = await waitIdle(120000).then(() => true).catch(() => false);
 ok(done2, '두 번째 인식도 끝남 (100%에서 멈추지 않음)');
@@ -67,7 +67,7 @@ const vis = (await runsOf(2)).find(r => !r.invisible && r.text === '고친 스�
 ok(!!vis, '스캔 글자를 보이는 글자로 고침 (그림 글자는 종이색으로 덮음)');
 await page.screenshot({ path: SHOT + '/j1-ocr-edit.png', clip: { x: pg3.x + (target.rect.x - 30) * z, y: pg3.y + (target.rect.y - 20) * z, width: (target.rect.w + 160) * z, height: (target.rect.h + 40) * z } });
 await page.keyboard.press('Control+z'); await page.waitForTimeout(800);
-ok(!(await runsOf(2)).some(r => r.text === '고친 스캔 글자'), '되돌리기');
+ok(!(await runsOf(2)).some(r => r.text === '고친 스캔 글자'), '실행 취소');
 
 console.log('저장하지 않고 닫기 / 저장하고 닫기');
 await page.keyboard.press('Control+w'); await page.waitForSelector('.modal');
@@ -80,7 +80,7 @@ ok((await d.path()) && fs.statSync(await d.path()).size > 1000, '저장하고 �
 await page.waitForTimeout(800);
 ok(await ev(() => window.__app.tabs.length) === 0, '닫힘');
 
-console.log('여러 파일 한꺼번에 처리');
+console.log('일괄 처리');
 await page.goto(base);
 await page.waitForFunction(() => window.__app && !document.getElementById('splash'));
 ev(async () => {

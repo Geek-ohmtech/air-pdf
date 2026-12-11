@@ -26,28 +26,28 @@ function loadSignatures(): SavedSign[] { try { const a = JSON.parse(localStorage
 function saveSignature(s: SavedSign) { try { localStorage.setItem(SIGN_KEY, JSON.stringify([s, ...loadSignatures()].slice(0, 12))); } catch { /* 용량 초과 등 */ } }
 function removeSignature(id: string) { try { localStorage.setItem(SIGN_KEY, JSON.stringify(loadSignatures().filter(x => x.id !== id))); } catch { /* */ } }
 const TOOLS: Record<Tool, { tab: Tab; label: string; icon: IconName; key?: string; hint: string }> = {
-  select: { tab: 'edit', label: '선택', icon: 'select', key: 'v', hint: '글자 줄·그림·도형을 눌러 선택하고 끌어서 옮깁니다. 두 번 누르면 글자를 수정합니다. Delete로 삭제합니다.' },
-  editText: { tab: 'edit', label: '글자 수정', icon: 'editText', key: 'e', hint: '원본 글자 줄을 누르면 바로 수정할 수 있습니다. Enter로 확정, Shift+Enter 줄바꿈, Esc 취소.' },
-  addText: { tab: 'edit', label: '글자 추가', icon: 'addText', key: 't', hint: '글자를 넣을 곳을 누르세요. 계속 눌러 여러 곳에 넣을 수 있고, Esc로 끝냅니다(선택 도구로). 넣은 글자는 바로 색·크기·글꼴을 바꿀 수 있습니다.' },
-  textbox: { tab: 'edit', label: '글상자', icon: 'textbox', hint: '끌어서 글상자 영역을 정하세요. 폭에 맞춰 줄이 바뀌고, 나중에 두 번 눌러 수정합니다.' },
-  image: { tab: 'edit', label: '이미지', icon: 'image', key: 'i', hint: '이미지를 선택하면 현재 페이지에 넣습니다. 붙여넣기(Ctrl+V)와 끌어다 놓기도 됩니다.' },
-  sign: { tab: 'edit', label: '서명', icon: 'pen', hint: '서명을 그려 이미지로 넣습니다.' },
-  table: { tab: 'edit', label: '표', icon: 'table', key: 'b', hint: '표를 넣을 영역을 끌어서 정하세요.' },
-  rect: { tab: 'edit', label: '사각형', icon: 'rect', key: 'r', hint: '끌어서 사각형을 그립니다 (PDF 도형).' },
-  ellipse: { tab: 'edit', label: '원', icon: 'ellipse', hint: '끌어서 원을 그립니다 (PDF 도형).' },
-  line: { tab: 'edit', label: '선', icon: 'line', key: 'l', hint: '끌어서 선을 긋습니다 (PDF 도형).' },
-  free: { tab: 'edit', label: '자유선', icon: 'free', hint: '끌어서 자유롭게 그립니다 (PDF 선). 나중에 선택해서 색·굵기를 바꿀 수 있습니다.' },
-  check: { tab: 'edit', label: '체크', icon: 'checkbox', key: 'c', hint: '네모 칸을 누르면 ✓ 표시를 넣습니다. 칸이 있으면 크기·위치를 자동으로 맞춥니다. 여러 칸을 계속 누를 수 있고, 표시는 끌어 옮기거나 지울 수 있습니다. (✓·✗·● 중 고르기)' },
-  mosaic: { tab: 'edit', label: '모자이크', icon: 'mosaic', key: 'm', hint: '끌어서 고른 영역을 모자이크로 바꿉니다. 아래 글자·그림은 PDF에서 실제로 지워집니다 (저장 전에는 Ctrl+Z로 되돌리기).' },
-  redact: { tab: 'edit', label: '영역 삭제', icon: 'redact', key: 'x', hint: '끌어서 선택한 영역의 글자·그림·선을 실제로 삭제합니다 (저장 전에는 Ctrl+Z로 되돌리기).' },
-  aselect: { tab: 'annot', label: '주석 선택', icon: 'select', hint: '주석을 눌러 고릅니다. 메모는 두 번 눌러 내용을 수정합니다. Delete로 삭제합니다.' },
-  highlight: { tab: 'annot', label: '형광펜', icon: 'highlight', key: 'h', hint: '강조할 글자를 끌어서 선택하세요.' },
-  underline: { tab: 'annot', label: '밑줄', icon: 'underline', key: 'u', hint: '밑줄 칠 글자를 끌어서 선택하세요.' },
-  strike: { tab: 'annot', label: '취소선', icon: 'strike', key: 's', hint: '취소선을 그을 글자를 끌어서 선택하세요.' },
-  note: { tab: 'annot', label: '메모', icon: 'note', key: 'n', hint: '메모를 붙일 곳을 누르세요.' },
-  pen: { tab: 'annot', label: '펜', icon: 'pen', key: 'd', hint: '끌어서 자유롭게 그립니다 (PDF 잉크 주석).' },
-  arect: { tab: 'annot', label: '사각 표시', icon: 'rect', hint: '끌어서 사각형 표시를 붙입니다 (주석).' },
-  aellipse: { tab: 'annot', label: '원 표시', icon: 'ellipse', hint: '끌어서 원 표시를 붙입니다 (주석).' },
+  select: { tab: 'edit', label: '선택', icon: 'select', key: 'v', hint: '텍스트 줄·이미지·도형을 클릭하여 선택하고 드래그하여 이동합니다. 더블클릭하면 텍스트를 편집합니다. Delete 키로 삭제합니다.' },
+  editText: { tab: 'edit', label: '텍스트 편집', icon: 'editText', key: 'e', hint: '원본 텍스트 줄을 클릭하면 바로 편집할 수 있습니다. Enter 확정, Shift+Enter 줄바꿈, Esc 취소.' },
+  addText: { tab: 'edit', label: '텍스트 추가', icon: 'addText', key: 't', hint: '텍스트를 삽입할 위치를 클릭하세요. 연속으로 여러 위치에 삽입할 수 있으며, Esc 키로 종료합니다(선택 도구로 전환). 삽입한 텍스트의 색·크기·글꼴은 바로 변경할 수 있습니다.' },
+  textbox: { tab: 'edit', label: '텍스트 상자', icon: 'textbox', hint: '드래그하여 텍스트 상자 영역을 지정하세요. 너비에 맞춰 자동 줄바꿈되며, 더블클릭하여 편집할 수 있습니다.' },
+  image: { tab: 'edit', label: '이미지', icon: 'image', key: 'i', hint: '선택한 이미지를 현재 페이지에 삽입합니다. 붙여넣기(Ctrl+V)와 드래그 앤 드롭도 지원합니다.' },
+  sign: { tab: 'edit', label: '서명', icon: 'pen', hint: '서명을 작성하여 이미지로 삽입합니다.' },
+  table: { tab: 'edit', label: '표', icon: 'table', key: 'b', hint: '드래그하여 표를 삽입할 영역을 지정하세요.' },
+  rect: { tab: 'edit', label: '사각형', icon: 'rect', key: 'r', hint: '드래그하여 사각형을 그립니다 (PDF 도형).' },
+  ellipse: { tab: 'edit', label: '원', icon: 'ellipse', hint: '드래그하여 원을 그립니다 (PDF 도형).' },
+  line: { tab: 'edit', label: '선', icon: 'line', key: 'l', hint: '드래그하여 선을 그립니다 (PDF 도형).' },
+  free: { tab: 'edit', label: '자유 곡선', icon: 'free', hint: '드래그하여 자유 곡선을 그립니다 (PDF 선). 선택 후 색·굵기를 변경할 수 있습니다.' },
+  check: { tab: 'edit', label: '체크', icon: 'checkbox', key: 'c', hint: '확인란을 클릭하면 ✓ 표시를 삽입합니다. 확인란이 있으면 크기와 위치를 자동으로 맞춥니다. 여러 확인란에 연속으로 삽입할 수 있으며, 삽입한 표시는 드래그하여 이동하거나 삭제할 수 있습니다. (✓·✗·● 중 선택)' },
+  mosaic: { tab: 'edit', label: '모자이크', icon: 'mosaic', key: 'm', hint: '드래그하여 선택한 영역을 모자이크 처리합니다. 해당 영역의 텍스트·이미지는 PDF에서 실제로 삭제됩니다 (저장 전에는 Ctrl+Z로 실행 취소 가능).' },
+  redact: { tab: 'edit', label: '영역 삭제', icon: 'redact', key: 'x', hint: '드래그하여 선택한 영역의 텍스트·이미지·선을 실제로 삭제합니다 (저장 전에는 Ctrl+Z로 실행 취소 가능).' },
+  aselect: { tab: 'annot', label: '주석 선택', icon: 'select', hint: '주석을 클릭하여 선택합니다. 메모는 더블클릭하여 내용을 편집합니다. Delete 키로 삭제합니다.' },
+  highlight: { tab: 'annot', label: '형광펜', icon: 'highlight', key: 'h', hint: '강조할 텍스트를 드래그하여 선택하세요.' },
+  underline: { tab: 'annot', label: '밑줄', icon: 'underline', key: 'u', hint: '밑줄을 표시할 텍스트를 드래그하여 선택하세요.' },
+  strike: { tab: 'annot', label: '취소선', icon: 'strike', key: 's', hint: '취소선을 표시할 텍스트를 드래그하여 선택하세요.' },
+  note: { tab: 'annot', label: '메모', icon: 'note', key: 'n', hint: '메모를 추가할 위치를 클릭하세요.' },
+  pen: { tab: 'annot', label: '펜', icon: 'pen', key: 'd', hint: '드래그하여 자유롭게 그립니다 (PDF 잉크 주석).' },
+  arect: { tab: 'annot', label: '사각형 표시', icon: 'rect', hint: '드래그하여 사각형 표시를 추가합니다 (주석).' },
+  aellipse: { tab: 'annot', label: '타원 표시', icon: 'ellipse', hint: '드래그하여 타원 표시를 추가합니다 (주석).' },
 };
 const SVGNS = 'http://www.w3.org/2000/svg';
 const svgEl = (tag: string, attrs: Record<string, any>) => { const e = document.createElementNS(SVGNS, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v)); return e; };
@@ -166,15 +166,15 @@ export class Editor {
   }
   /** 입력란 채우기를 허용하는 도구인가 */
   allowsForms() { return this.tool === 'select' || this.tool === 'aselect'; }
-  hint() { return this.more.length ? `${this.more.length + 1}개 선택됨 · 끌어서 함께 옮기기 · Shift+클릭으로 더하거나 빼기 · Delete로 삭제 · Esc 해제` : this.sel ? '선택됨 · 끌어서 옮기기 · Shift+클릭으로 여러 개 선택 · 화살표로 1pt씩 · Delete로 삭제 · Esc 선택 해제' : TOOLS[this.tool]?.hint || ''; }
+  hint() { return this.more.length ? `${this.more.length + 1}개 선택됨 · 드래그하여 함께 이동 · Shift+클릭으로 선택 추가/제외 · Delete 삭제 · Esc 선택 해제` : this.sel ? '선택됨 · 드래그하여 이동 · Shift+클릭으로 다중 선택 · 화살표 키로 1pt씩 이동 · Delete 삭제 · Esc 선택 해제' : TOOLS[this.tool]?.hint || ''; }
 
   /* ───────────── 리본 ───────────── */
   private buildRibbon() {
     const tabs: [Tab, string][] = [['edit', '편집'], ['annot', '주석'], ['page', '페이지'], ['tools', '도구']];
     this.toolBar = h('div', { class: 'rb-tools', role: 'toolbar' });
     this.propBar = h('div', { class: 'rb-props' });
-    this.undoBtn = h('button', { class: 'tb', type: 'button', title: '되돌리기 (Ctrl+Z)', 'aria-label': '되돌리기', onclick: () => this.undo() }, icon('undo'));
-    this.redoBtn = h('button', { class: 'tb', type: 'button', title: '다시 하기 (Ctrl+Y)', 'aria-label': '다시 하기', onclick: () => this.redo() }, icon('redo'));
+    this.undoBtn = h('button', { class: 'tb', type: 'button', title: '실행 취소 (Ctrl+Z)', 'aria-label': '실행 취소', onclick: () => this.undo() }, icon('undo'));
+    this.redoBtn = h('button', { class: 'tb', type: 'button', title: '다시 실행 (Ctrl+Y)', 'aria-label': '다시 실행', onclick: () => this.redo() }, icon('redo'));
     this.countEl = h('span', { class: 'rb-count' });
     this.app.ribbon.append(
       h('div', { class: 'rb-tabs', role: 'tablist' }, ...tabs.map(([t, l]) => h('button', { class: 'rb-tab', role: 'tab', type: 'button', dataset: { t }, onclick: () => this.setTab(t) }, l))),
@@ -183,9 +183,9 @@ export class Editor {
   }
   private toolBtn(t: Tool) {
     const d = TOOLS[t];
-    const keep = CREATE_TOOLS.has(t) ? ' · 두 번 누르면 계속 쓰기' : '';
+    const keep = CREATE_TOOLS.has(t) ? ' · 더블클릭하면 연속 사용' : '';
     const b = h('button', { class: 'rt' + (this.tool === t && this.toolLock ? ' locked' : ''), type: 'button', dataset: { tool: t }, 'aria-pressed': String(this.tool === t), title: d.label + (this.app.shortcuts.label('tool.' + t) ? ` (${this.app.shortcuts.label('tool.' + t)})` : '') + keep, onclick: () => this.setTool(t) }, icon(d.icon), h('span', {}, d.label));
-    if (keep) b.addEventListener('dblclick', () => { this.setTool(t, true); toast(`“${d.label}” 도구를 계속 씁니다. 그만 쓰려면 Esc나 다른 도구를 누르세요.`); });
+    if (keep) b.addEventListener('dblclick', () => { this.setTool(t, true); toast(`“${d.label}” 도구를 연속으로 사용합니다. 종료하려면 Esc 키를 누르거나 다른 도구를 선택하세요.`); });
     return b;
   }
   private actBtn(ic: IconName, label: string, fn: (e: MouseEvent) => void, title?: string) {
@@ -205,17 +205,17 @@ export class Editor {
       this.app.sidebar.show('annots');
     } else if (t === 'page') {
       this.toolBar.append(
-        this.actBtn('rotL', '왼쪽 회전 ▾', (e?: any) => this.rotateMenu(e, -1), '왼쪽으로 돌리기: 현재·선택한·모든 페이지'), this.actBtn('rotR', '오른쪽 회전 ▾', (e?: any) => this.rotateMenu(e, 1), '오른쪽으로 돌리기: 현재·선택한·모든 페이지'), sep(),
-        this.actBtn('pageAdd', '빈 페이지', () => this.insertBlank()), this.actBtn('image', '이미지 페이지', () => this.imagePages(), '이미지를 새 페이지로 삽입'), this.actBtn('merge', 'PDF 합치기', () => this.mergePdf()), this.actBtn('extract', '페이지 추출', () => this.extract()), sep(),
+        this.actBtn('rotL', '왼쪽 회전 ▾', (e?: any) => this.rotateMenu(e, -1), '왼쪽으로 회전: 현재·선택한·모든 페이지'), this.actBtn('rotR', '오른쪽 회전 ▾', (e?: any) => this.rotateMenu(e, 1), '오른쪽으로 회전: 현재·선택한·모든 페이지'), sep(),
+        this.actBtn('pageAdd', '빈 페이지', () => this.insertBlank()), this.actBtn('image', '이미지 페이지', () => this.imagePages(), '이미지를 새 페이지로 삽입'), this.actBtn('merge', 'PDF 병합', () => this.mergePdf()), this.actBtn('extract', '페이지 추출', () => this.extract()), sep(),
         this.actBtn('up', '앞으로', () => this.shiftPages(-1)), this.actBtn('down', '뒤로', () => this.shiftPages(1)), this.actBtn('trash', '페이지 삭제', () => this.deletePages()), sep(),
-        this.actBtn('grid', '페이지 구성', () => this.app.organizer.show(), '페이지만 크게 늘어놓고 순서·삭제·삽입 (Ctrl+Shift+G)'),
-        h('span', { class: 'rb-note' }, 'Ctrl·Shift+클릭으로 여러 페이지 선택 · 끌어서 순서 변경'));
+        this.actBtn('grid', '페이지 구성', () => this.app.organizer.show(), '페이지를 크게 표시하여 순서 변경·삭제·삽입 (Ctrl+Shift+G)'),
+        h('span', { class: 'rb-note' }, 'Ctrl·Shift+클릭으로 여러 페이지 선택 · 드래그하여 순서 변경'));
       this.app.sidebar.show('thumbs');
       this.setTool('select');
     } else {
       this.toolBar.append(
-        this.actBtn('scan', '문서 보정', () => this.correctPages(), '사진·스캔 페이지를 반듯하게 펴고 기울기·그늘·대비를 바로잡습니다 (선택한 페이지 또는 현재 페이지)'),
-        this.actBtn('ocr', '글자 인식', () => this.ocrDialog(), '스캔한 페이지의 글자를 인식해 검색·복사되게 합니다 (OCR)'), sep(),
+        this.actBtn('scan', '문서 보정', () => this.correctPages(), '사진·스캔 페이지의 원근·기울기·그림자·대비를 보정합니다 (선택한 페이지 또는 현재 페이지)'),
+        this.actBtn('ocr', '텍스트 인식', () => this.ocrDialog(), '스캔한 페이지의 텍스트를 인식하여 검색·복사할 수 있도록 합니다 (OCR)'), sep(),
         this.actBtn('lock', '암호', () => this.passwordDialog()), sep(),
         this.actBtn('info', '문서 속성', () => this.editMeta()), this.actBtn('comments', '작성자 이름', () => this.setAuthor()));
       this.setTool('select');
@@ -260,7 +260,7 @@ export class Editor {
         const oneSize = common(rs.map(r => r.size)), oneColor = common(rs.map(r => r.color)), oneFont = common(rs.map(r => r.font));
         P.append(
           this.fontSelect((oneFont as string) || this.props.font, f => this.fontMany(f), oneFont as string),
-          color('글자 색', oneColor as string, c => this.styleMany({ color: c }), 'text'),
+          color('텍스트 색', oneColor as string, c => this.styleMany({ color: c }), 'text'),
           num('크기', (oneSize as number) || 12, 4, 200, 0.5, n => this.sizeMany(n)),
           boldBtn(allBold, b => this.styleMany({ bold: b })),
           italicBtn(allItalic, b => this.styleMany({ italic: b })),
@@ -275,12 +275,12 @@ export class Editor {
           num('굵기', (oneWidth as number) || this.props.width, 0.25, 30, 0.25, n => this.setShape({ width: n })));
         if (hasFill) P.append(color('채우기 색', oneFill as string, c => this.setShape({ fill: c }), 'fill', '채우기 없음'));
       }
-      P.append(h('button', { class: 'btn sm', type: 'button', title: '정렬: 고른 객체들을 서로 기준으로 맞추기', onclick: (e: MouseEvent) => this.alignMenu(e) }, icon('alignLeft'), '정렬 ▾'));
-      P.append(h('button', { class: 'btn sm', type: 'button', title: '겹친 순서', onclick: (e: MouseEvent) => this.arrangeMenu(e) }, icon('layers'), '순서 ▾'));
+      P.append(h('button', { class: 'btn sm', type: 'button', title: '정렬: 선택한 객체를 서로 기준으로 정렬', onclick: (e: MouseEvent) => this.alignMenu(e) }, icon('alignLeft'), '정렬 ▾'));
+      P.append(h('button', { class: 'btn sm', type: 'button', title: '배치 순서', onclick: (e: MouseEvent) => this.arrangeMenu(e) }, icon('layers'), '순서 ▾'));
       if (all.length >= 2 && all.every(x => x.kind !== 'annot')) {
         const grouped = all.some(x => this.groupOf(x));
-        if (grouped) P.append(h('button', { class: 'btn sm', type: 'button', title: '묶음 풀기', onclick: () => this.ungroup() }, '묶기 풀기'));
-        else P.append(h('button', { class: 'btn sm', type: 'button', title: '함께 움직이도록 묶기 (글자·도형)', onclick: () => this.group() }, '묶기'));
+        if (grouped) P.append(h('button', { class: 'btn sm', type: 'button', title: '그룹 해제', onclick: () => this.ungroup() }, '그룹 해제'));
+        else P.append(h('button', { class: 'btn sm', type: 'button', title: '함께 이동하도록 그룹화 (텍스트·도형)', onclick: () => this.group() }, '그룹화'));
       }
       P.append(h('button', { class: 'btn sm danger-ghost', type: 'button', onclick: () => this.deleteSel() }, icon('trash'), '모두 삭제'));
       return;
@@ -289,29 +289,29 @@ export class Editor {
     const run = s?.kind === 'run' ? s.run : null;
     if (run || t === 'addText' || t === 'editText') {
       const cur = run ? { color: run.color, size: run.size, bold: run.bold, font: '' } : { color: this.props.textColor, size: this.props.fontSize, bold: this.props.bold, font: this.props.font };
-      if (run) P.append(lbl('선택한 글자'));
+      if (run) P.append(lbl('선택한 텍스트'));
       P.append(this.fontSelect(cur.font || this.props.font, f => this.setText('font', f), run ? run.font : ''),
-        color('글자 색', cur.color, c => this.setText('color', c), 'text'),
+        color('텍스트 색', cur.color, c => this.setText('color', c), 'text'),
         num('크기', cur.size, 4, 200, 0.5, n => this.setText('size', n)),
         boldBtn(cur.bold, b => this.setText('bold', b)));
       // 선택한 원본 글자에만 기울임·밑줄 (새로 넣는 글자는 굵게만)
       if (run) P.append(italicBtn(run.italic, b => this.setText('italic', b)), ulineBtn(run.underline, b => this.setText('underline', b)));
     } else if (obj?.type === 'textbox' || t === 'textbox') {
       const m = obj?.type === 'textbox' ? obj.meta : { font: this.props.font, color: this.props.textColor, size: this.props.fontSize, bold: this.props.bold, align: this.props.align, border: this.props.border, fill: this.props.tbFill, bw: this.props.width };
-      if (obj) P.append(lbl('글상자'));
+      if (obj) P.append(lbl('텍스트 상자'));
       const alignBtn = (a: 'left' | 'center' | 'right', ic: string) => h('button', { class: 'tg' + (m.align === a ? ' on' : ''), type: 'button', title: { left: '왼쪽 정렬', center: '가운데 정렬', right: '오른쪽 정렬' }[a], 'aria-pressed': String(m.align === a), onclick: () => this.setBox({ align: a }) }, ic);
-      P.append(this.fontSelect(m.font || 'noto-sans', f => this.setBox({ font: f })), color('글자 색', m.color, c => this.setBox({ color: c }), 'text'), num('크기', m.size, 4, 120, 0.5, n => this.setBox({ size: n })), boldBtn(!!m.bold, b => this.setBox({ bold: b })),
+      P.append(this.fontSelect(m.font || 'noto-sans', f => this.setBox({ font: f })), color('텍스트 색', m.color, c => this.setBox({ color: c }), 'text'), num('크기', m.size, 4, 120, 0.5, n => this.setBox({ size: n })), boldBtn(!!m.bold, b => this.setBox({ bold: b })),
         h('div', { class: 'seg' }, alignBtn('left', '≡'), alignBtn('center', '☰'), alignBtn('right', '≡')),
         color('테두리 색', m.border || '', c => this.setBox({ border: c }), 'line', '테두리 없음', '테두리'), color('배경색', m.fill || '', c => this.setBox({ fill: c }), 'fill', '배경 없음', '배경'));
     } else if (obj && (obj.type === 'shape' || obj.type === 'free' || obj.type === 'path')) {
       const st = obj.meta || {};
-      P.append(lbl(obj.type === 'free' ? '자유선' : '도형'), color('선 색', st.stroke || '', c => this.setShape({ stroke: c }), 'line', obj.type === 'shape' && st.kind !== 'line' ? '선 없음' : undefined),
+      P.append(lbl(obj.type === 'free' ? '자유 곡선' : '도형'), color('선 색', st.stroke || '', c => this.setShape({ stroke: c }), 'line', obj.type === 'shape' && st.kind !== 'line' ? '선 없음' : undefined),
         num('굵기', st.width ?? this.props.width, 0.25, 30, 0.25, n => this.setShape({ width: n })));
       if (obj.type !== 'free' && st.kind !== 'line') P.append(color('채우기 색', st.fill || '', c => this.setShape({ fill: c }), 'fill', '채우기 없음'));
     } else if (t === 'rect' || t === 'ellipse' || t === 'line' || t === 'free' || t === 'table') {
       P.append(color('선 색', this.props.stroke, c => { this.props.stroke = c; this.renderProps(); }), num('굵기', this.props.width, 0.25, 20, 0.25, n => this.props.width = n));
       if (t === 'rect' || t === 'ellipse') P.append(color('채우기 색', this.props.fill === 'same' ? this.props.stroke : this.props.fill, c => { this.props.fill = c; this.renderProps(); }, 'fill', '채우기 없음'));
-      if (t === 'table') P.append(this.fontSelect(this.props.font, f => { this.props.font = f; this.renderProps(); }), num('글자', this.props.fontSize, 5, 48, 0.5, n => this.props.fontSize = n));
+      if (t === 'table') P.append(this.fontSelect(this.props.font, f => { this.props.font = f; this.renderProps(); }), num('텍스트', this.props.fontSize, 5, 48, 0.5, n => this.props.fontSize = n));
     } else if (t === 'highlight' || t === 'underline' || t === 'strike') {
       const cur = t === 'highlight' ? this.props.hl : this.props.annotColor;
       P.append(color(t === 'highlight' ? '형광펜 색' : '선 색', cur, c => { if (t === 'highlight') this.props.hl = c; else this.props.annotColor = c; this.renderProps(); }, t === 'highlight' ? 'fill' : 'line'));
@@ -321,18 +321,18 @@ export class Editor {
       if (t !== 'note') P.append(num('굵기', this.props.width, 0.5, 20, 0.5, n => this.props.width = n));
     } else if (t === 'check') {
       const kinds: ['check' | 'x' | 'fill', string][] = [['check', '✓'], ['x', '✗'], ['fill', '●']];
-      const seg = h('div', { class: 'seg' }, ...kinds.map(([k, lab]) => h('button', { class: 'tg' + (this.props.checkKind === k ? ' on' : ''), type: 'button', 'aria-pressed': String(this.props.checkKind === k), title: k === 'check' ? '체크 표시' : k === 'x' ? '가위표' : '칠하기', onclick: () => { this.props.checkKind = k; this.renderProps(); } }, lab)));
+      const seg = h('div', { class: 'seg' }, ...kinds.map(([k, lab]) => h('button', { class: 'tg' + (this.props.checkKind === k ? ' on' : ''), type: 'button', 'aria-pressed': String(this.props.checkKind === k), title: k === 'check' ? '체크 표시' : k === 'x' ? 'X 표시' : '채운 원', onclick: () => { this.props.checkKind = k; this.renderProps(); } }, lab)));
       P.append(lbl('표시'), seg, color('색', this.props.checkColor, c => { this.props.checkColor = c; this.renderProps(); }, this.props.checkKind === 'fill' ? 'fill' : 'line'));
     } else if (t === 'mosaic') {
       const sizes: [number, string][] = [[5, '작게'], [8, '보통'], [14, '크게']];
-      const seg = h('div', { class: 'seg' }, ...sizes.map(([n, lab]) => h('button', { class: 'tg wide' + (this.props.mosaicSize === n ? ' on' : ''), type: 'button', 'aria-pressed': String(this.props.mosaicSize === n), title: `칸 크기 ${n}pt`, onclick: () => { this.props.mosaicSize = n; this.renderProps(); } }, lab)));
-      P.append(lbl('칸 크기'), seg);
+      const seg = h('div', { class: 'seg' }, ...sizes.map(([n, lab]) => h('button', { class: 'tg wide' + (this.props.mosaicSize === n ? ' on' : ''), type: 'button', 'aria-pressed': String(this.props.mosaicSize === n), title: `셀 크기 ${n}pt`, onclick: () => { this.props.mosaicSize = n; this.renderProps(); } }, lab)));
+      P.append(lbl('셀 크기'), seg);
     } else if (t === 'redact') {
-      const what = h('select', { class: 'sel', 'aria-label': '삭제할 대상' }, h('option', { value: 'all', selected: this.props.redactWhat === 'all' ? '' : undefined }, '삭제할 대상: 전부 (글자·그림·선)'), h('option', { value: 'text', selected: this.props.redactWhat === 'text' ? '' : undefined }, '삭제할 대상: 글자만'));
+      const what = h('select', { class: 'sel', 'aria-label': '삭제 대상' }, h('option', { value: 'all', selected: this.props.redactWhat === 'all' ? '' : undefined }, '삭제 대상: 전체 (텍스트·이미지·선)'), h('option', { value: 'text', selected: this.props.redactWhat === 'text' ? '' : undefined }, '삭제 대상: 텍스트만'));
       what.addEventListener('change', () => { this.props.redactWhat = what.value as any; this.renderProps(); });
       P.append(what);
       if (this.props.redactWhat !== 'text') {
-        const sel = h('select', { class: 'sel', 'aria-label': '지운 자리' }, h('option', { value: 'white', selected: this.props.redactFill === 'white' ? '' : undefined }, '지운 자리: 흰색'), h('option', { value: 'black', selected: this.props.redactFill === 'black' ? '' : undefined }, '지운 자리: 검은 상자'));
+        const sel = h('select', { class: 'sel', 'aria-label': '삭제 영역 표시' }, h('option', { value: 'white', selected: this.props.redactFill === 'white' ? '' : undefined }, '삭제 영역 표시: 흰색'), h('option', { value: 'black', selected: this.props.redactFill === 'black' ? '' : undefined }, '삭제 영역 표시: 검은 상자'));
         sel.addEventListener('change', () => this.props.redactFill = sel.value as any);
         P.append(sel);
       }
@@ -340,16 +340,16 @@ export class Editor {
     if (obj?.type === 'image') {
       const cb = h('input', { type: 'checkbox', checked: this.props.keepRatio ? '' : undefined });
       cb.addEventListener('change', () => { this.props.keepRatio = (cb as HTMLInputElement).checked; });
-      P.append(lbl('이미지'), h('label', { class: 'chk', title: '모서리 손잡이로 크기를 바꿀 때 가로세로 비율 유지 (Shift를 누르면 반대로)' }, cb, ' 비율 유지'));
+      P.append(lbl('이미지'), h('label', { class: 'chk', title: '모서리 핸들로 크기 조절 시 가로세로 비율 유지 (Shift 키를 누르면 반대로 동작)' }, cb, ' 비율 유지'));
     }
-    if (s && s.kind !== 'annot') P.append(h('button', { class: 'btn sm', type: 'button', title: '정렬: 페이지 기준으로 맞추기 (여러 개 고르면 서로 기준)', onclick: (e: MouseEvent) => this.alignMenu(e) }, icon('alignHCenter'), '정렬 ▾'));
-    if (s && s.kind !== 'annot') P.append(h('button', { class: 'btn sm', type: 'button', title: '겹친 순서: 앞으로 가져오기·뒤로 보내기', onclick: (e: MouseEvent) => this.arrangeMenu(e) }, icon('layers'), '순서 ▾'));
+    if (s && s.kind !== 'annot') P.append(h('button', { class: 'btn sm', type: 'button', title: '정렬: 페이지 기준으로 정렬 (여러 개 선택 시 서로 기준)', onclick: (e: MouseEvent) => this.alignMenu(e) }, icon('alignHCenter'), '정렬 ▾'));
+    if (s && s.kind !== 'annot') P.append(h('button', { class: 'btn sm', type: 'button', title: '배치 순서: 앞으로 가져오기·뒤로 보내기', onclick: (e: MouseEvent) => this.arrangeMenu(e) }, icon('layers'), '순서 ▾'));
     if (s) P.append(h('button', { class: 'btn sm danger-ghost', type: 'button', onclick: () => this.deleteSel() }, icon('trash'), '삭제'));
   }
   /** 글꼴 선택 (앱 글꼴 + 컴퓨터 글꼴) */
   private fontSelect(cur: string, set: (id: string) => void, origName = '') {
     const sel = h('select', { class: 'sel font-sel', 'aria-label': '글꼴', title: '글꼴' }) as HTMLSelectElement;
-    if (origName) sel.append(h('option', { value: '', selected: '' }, `원래 글꼴 (${origName})`));
+    if (origName) sel.append(h('option', { value: '', selected: '' }, `원본 글꼴 (${origName})`));
     const groups = new Map<string, HTMLElement>();
     const add = (it: { id: string; name: string; css: string; group: string }) => {
       let g = groups.get(it.group); if (!g) { g = h('optgroup', { label: it.group }); groups.set(it.group, g); sel.append(g); }
@@ -361,14 +361,14 @@ export class Editor {
     else sel.append(h('option', { value: '__load' }, '컴퓨터 글꼴 불러오기…'));
     sel.addEventListener('change', async () => {
       if (sel.value === '__load') {
-        const b = busy('글꼴 목록을 읽는 중…');
-        try { const l = await loadSystemFonts(this.app); if (!l.length) toast(this.app.platform.kind === 'web' ? '이 브라우저에서는 컴퓨터 글꼴을 읽을 수 없습니다. 크롬·엣지에서 허락하면 됩니다.' : '쓸 수 있는 글꼴을 찾지 못했습니다.'); }
+        const b = busy('글꼴 목록을 불러오는 중…');
+        try { const l = await loadSystemFonts(this.app); if (!l.length) toast(this.app.platform.kind === 'web' ? '이 브라우저에서는 컴퓨터 글꼴을 불러올 수 없습니다. Chrome 또는 Edge에서 권한을 허용하세요.' : '사용 가능한 글꼴이 없습니다.'); }
         finally { b.done(); }
         this.renderProps(); return;
       }
       if (!sel.value) return;
       try { await ensureFont(this.app, sel.value); set(sel.value); }
-      catch (e: any) { toast('그 글꼴을 쓸 수 없습니다: ' + e.message); }
+      catch (e: any) { toast('해당 글꼴을 사용할 수 없습니다: ' + e.message); }
     });
     if (this.app.platform.kind === 'desktop' && !sys) loadSystemFonts(this.app).then(() => this.renderProps()).catch(() => {});
     return sel;
@@ -396,7 +396,7 @@ export class Editor {
     try {
       if (field === 'color' || field === 'bold' || field === 'italic') {
         const st: any = field === 'color' ? { color: v } : field === 'bold' ? { bold: v } : { italic: v };
-        const label = field === 'color' ? '글자 색' : field === 'bold' ? '굵게' : '기울임';
+        const label = field === 'color' ? '텍스트 색' : field === 'bold' ? '굵게' : '기울임';
         const res = await this.E.call<{ before: any[]; also?: number[] }>('setTextStyle', [id, key, run.objs, st]);
         const region = this.grown([run.rect]);
         this.push({ label, keys: [key, ...(res.also || [])], region, undo: () => this.E.call('restoreTextStyle', [id, key, res.before]), redo: () => this.E.call('setTextStyle', [id, key, run.objs, st]) });
@@ -405,23 +405,23 @@ export class Editor {
         await this.reselectRun(page, run.objs[0]);
       } else if (field === 'underline') {
         const ch = await this.E.call<ObjChange>('underlineObjs', [id, key, run.objs, v]);
-        this.objEntry(v ? '밑줄' : '밑줄 지우기', ch);
+        this.objEntry(v ? '밑줄' : '밑줄 제거', ch);
         await this.reselectRun(page, run.objs[0]);
       } else if (field === 'size') {
         const f = v / run.size; if (Math.abs(f - 1) < 0.001) return;
         const gen = await this.E.call<number>('pageGen', [id, key]), about = { ...run.origin };
         const tr: any = await this.E.call('transformObjs', [id, key, gen, run.objs, 0, 0, f, about]);
         const region = tr?.also?.length ? undefined : tr?.bounds || undefined;
-        this.push({ label: '글자 크기', keys: [key], region, undo: () => this.E.call('transformObjs', [id, key, gen, run.objs, 0, 0, 1 / f, about]), redo: () => this.E.call('transformObjs', [id, key, gen, run.objs, 0, 0, f, about]) });
+        this.push({ label: '텍스트 크기', keys: [key], region, undo: () => this.E.call('transformObjs', [id, key, gen, run.objs, 0, 0, 1 / f, about]), redo: () => this.E.call('transformObjs', [id, key, gen, run.objs, 0, 0, f, about]) });
         for (const k of tr?.also || []) this.changed(k);
         this.changed(key, region);
         await this.reselectRun(page, run.objs[0]);
       } else if (field === 'font') {
         const ch = await this.E.call<ObjChange>('editRun', [id, key, run.objs, run.text, { font: v }]);
-        this.objEntry('글꼴 바꾸기', ch);
+        this.objEntry('글꼴 변경', ch);
         await this.reselectRun(page, ch.added[0]?.h);
       }
-    } catch (e: any) { toast('바꾸지 못했습니다: ' + e.message); }
+    } catch (e: any) { toast('변경에 실패했습니다: ' + e.message); }
   }
   /** 하나 넣은 뒤: 선택 도구로 돌아가 방금 넣은 것을 선택해 둔다 (도구를 고정했으면 그대로) */
   private async afterCreate(page: number, h0: number | undefined, kind: 'obj' | 'run' = 'obj') {
@@ -448,7 +448,7 @@ export class Editor {
     const keep = this.allSel().filter(q => q.kind === 'run' && q.page === s.page);
     const objs = keep.flatMap(q => (q as Extract<Sel, { kind: 'run' }>).run.objs);
     if (!objs.length) return;
-    const label = st.color ? '글자 색' : st.italic !== undefined ? '기울임' : '굵게';
+    const label = st.color ? '텍스트 색' : st.italic !== undefined ? '기울임' : '굵게';
     try {
       const res = await this.E.call<{ before: any[]; also?: number[] }>('setTextStyle', [id, key, objs, st]);
       const region = this.grown(keep.map(q => (q as Extract<Sel, { kind: 'run' }>).run.rect));
@@ -456,7 +456,7 @@ export class Editor {
       for (const k of res.also || []) this.changed(k);
       this.changed(key, region);
       await this.reselectRuns(s.page, keep.map(q => (q as Extract<Sel, { kind: 'run' }>).run.objs[0]));
-    } catch (e: any) { toast('바꾸지 못했습니다: ' + e.message); }
+    } catch (e: any) { toast('변경에 실패했습니다: ' + e.message); }
   }
   /** 고른 글자 줄들을 첫 글자 손잡이로 다시 찾아 선택을 되살린다 */
   private async reselectRuns(page: number, firstObjs: number[]) {
@@ -485,10 +485,10 @@ export class Editor {
       }
       if (!entries.length) return;
       const region = keys.size === 1 ? this.knownUnion(spans) : undefined;
-      this.pushGroup('글꼴 바꾸기', [...keys], entries, region);
+      this.pushGroup('글꼴 변경', [...keys], entries, region);
       for (const k of keys) this.changed(k, region);
       await this.reselectRuns(s.page, firsts);
-    } catch (e: any) { toast('바꾸지 못했습니다: ' + e.message); }
+    } catch (e: any) { toast('변경에 실패했습니다: ' + e.message); }
   }
   /** 여러 글자 줄의 크기를 한꺼번에 (각 줄을 제 기준점으로 확대·축소) */
   private async sizeMany(v: number) {
@@ -511,10 +511,10 @@ export class Editor {
       }
       if (!entries.length) return;
       const region = keys.size === 1 ? this.knownUnion(spans) : undefined;
-      this.pushGroup('글자 크기', [...keys], entries, region);
+      this.pushGroup('텍스트 크기', [...keys], entries, region);
       for (const k of keys) this.changed(k, region);
       await this.reselectRuns(s.page, firsts);
-    } catch (e: any) { toast('바꾸지 못했습니다: ' + e.message); }
+    } catch (e: any) { toast('변경에 실패했습니다: ' + e.message); }
   }
   /** 여러 되돌리기 동작을 한 건으로 묶는다 */
   private pushGroup(label: string, keys: number[], entries: { undo: () => any; redo: () => any }[], region?: Rect) {
@@ -543,10 +543,10 @@ export class Editor {
       }
       if (!entries.length) return;
       const region = keys.size === 1 ? this.knownUnion(spans) : undefined;
-      this.pushGroup(on ? '밑줄' : '밑줄 지우기', [...keys], entries, region);
+      this.pushGroup(on ? '밑줄' : '밑줄 제거', [...keys], entries, region);
       for (const k of keys) this.changed(k, region);
       await this.reselectRuns(s.page, firsts);
-    } catch (e: any) { toast('바꾸지 못했습니다: ' + e.message); }
+    } catch (e: any) { toast('변경에 실패했습니다: ' + e.message); }
   }
   /** 단축키(Ctrl+B/I/U)로 굵게·기울임·밑줄을 켜고 끈다 */
   async toggleFormat(kind: 'bold' | 'italic' | 'underline') {
@@ -610,11 +610,11 @@ export class Editor {
     const gid = (Date.now() % 1e8) * 1000 + Math.floor(Math.random() * 1000);
     try {
       const res = await this.E.call<{ before: any[] }>('setGroup', [id, key, objs, gid]);
-      this.push({ label: '묶기', keys: [key], noPaint: true, undo: () => this.E.call('restoreGroup', [id, key, res.before]), redo: () => this.E.call('setGroup', [id, key, objs, gid]) });
+      this.push({ label: '그룹화', keys: [key], noPaint: true, undo: () => this.E.call('restoreGroup', [id, key, res.before]), redo: () => this.E.call('setGroup', [id, key, objs, gid]) });
       this.refreshInfo(key);
       await this.reselectMixed(page, firsts);
-      toast('글자·도형을 묶었습니다.');
-    } catch (e: any) { toast('묶지 못했습니다: ' + e.message); }
+      toast('텍스트·도형을 그룹화했습니다.');
+    } catch (e: any) { toast('그룹화에 실패했습니다: ' + e.message); }
   }
   /** 고른 묶음을 푼다 */
   async ungroup() {
@@ -623,11 +623,11 @@ export class Editor {
     const id = this.doc.id;
     try {
       const res = await this.E.call<{ before: any[] }>('setGroup', [id, key, objs, 0]);
-      this.push({ label: '묶기 풀기', keys: [key], noPaint: true, undo: () => this.E.call('restoreGroup', [id, key, res.before]), redo: () => this.E.call('setGroup', [id, key, objs, 0]) });
+      this.push({ label: '그룹 해제', keys: [key], noPaint: true, undo: () => this.E.call('restoreGroup', [id, key, res.before]), redo: () => this.E.call('setGroup', [id, key, objs, 0]) });
       this.refreshInfo(key);
       await this.reselectMixed(page, firsts);
-      toast('묶음을 풀었습니다.');
-    } catch (e: any) { toast('풀지 못했습니다: ' + e.message); }
+      toast('그룹을 해제했습니다.');
+    } catch (e: any) { toast('그룹 해제에 실패했습니다: ' + e.message); }
   }
   /** 고른 도형들을 대표 손잡이로 다시 찾아 다중 선택을 되살린다 */
   private async reselectObjs(page: number, firsts: number[]) {
@@ -657,9 +657,9 @@ export class Editor {
     try {
       if (patch.font) await ensureFont(this.app, patch.font);
       const ch = await this.E.call<ObjChange>('replaceTextBox', [this.doc.id, s.key, s.obj.objs, { ...s.obj.meta, ...patch }]);
-      this.objEntry('글상자 수정', ch);
+      this.objEntry('텍스트 상자 편집', ch);
       await this.reselectObj(s.page, ch.added[0]?.h);
-    } catch (e: any) { toast('글상자를 고치지 못했습니다: ' + e.message); }
+    } catch (e: any) { toast('텍스트 상자를 편집할 수 없습니다: ' + e.message); }
   }
   /** 손잡이로 크기 바꾸기: 그림·선은 늘이고, 도형은 다시 그리고, 글상자는 폭에 맞춰 다시 짠다 */
   private async resizeSel(r0: Rect, r1: Rect, handle: string) {
@@ -679,7 +679,7 @@ export class Editor {
       } else if (o.type === 'textbox') {
         const spec = { ...o.meta, x: r1.x, y: r1.y, w: r1.w, minH: handle.includes('s') ? r1.h : o.meta.minH };
         const ch = await this.E.call<ObjChange>('replaceTextBox', [id, key, objs, spec]);
-        this.objEntry('글상자 크기', ch, region); await this.reselectObj(s.page, ch.added[0]?.h);
+        this.objEntry('텍스트 상자 크기', ch, region); await this.reselectObj(s.page, ch.added[0]?.h);
       } else {
         const gen = await this.E.call<number>('pageGen', [id, key]);
         const sc: [number, number] = [r1.w / r0.w, r1.h / r0.h];
@@ -687,10 +687,10 @@ export class Editor {
         const back = [id, key, gen, objs, r0.x - r1.x, r0.y - r1.y, [1 / sc[0], 1 / sc[1]], { x: r1.x, y: r1.y }];
         const tr: any = await this.E.call('transformObjs', fwd);
         for (const k of tr?.also || []) this.changed(k);
-        this.push({ label: '크기 바꾸기', keys: [key], region: tr?.also?.length ? undefined : this.unionRect([region, tr?.bounds]), undo: () => this.E.call('transformObjs', back), redo: () => this.E.call('transformObjs', fwd) });
+        this.push({ label: '크기 변경', keys: [key], region: tr?.also?.length ? undefined : this.unionRect([region, tr?.bounds]), undo: () => this.E.call('transformObjs', back), redo: () => this.E.call('transformObjs', fwd) });
         this.changed(key, region); await this.reselectObj(s.page, objs[0]);
       }
-    } catch (e: any) { toast('크기를 바꾸지 못했습니다: ' + e.message); }
+    } catch (e: any) { toast('크기를 변경할 수 없습니다: ' + e.message); }
   }
 
   /* ───────────── 캐시 ───────────── */
@@ -841,9 +841,9 @@ export class Editor {
     const id = this.doc.id, key = s.key, objs = s.obj.objs || [s.obj.h];
     try {
       const ch = await this.E.call<ObjChange>('setCorners', [id, key, objs, rect, radii]);
-      this.objEntry('모서리 둥글기', ch, { x: rect.x - 2, y: rect.y - 2, w: rect.w + 4, h: rect.h + 4 });
+      this.objEntry('모서리 둥글게', ch, { x: rect.x - 2, y: rect.y - 2, w: rect.w + 4, h: rect.h + 4 });
       await this.reselectObj(s.page, ch.added[0]?.h);
-    } catch (e: any) { toast('둥글기를 주지 못했습니다: ' + e.message); }
+    } catch (e: any) { toast('모서리를 둥글게 처리할 수 없습니다: ' + e.message); }
   }
   /** 스냅 기준선: 고른 것을 뺀 다른 객체들의 모서리·가운데와 페이지 가장자리·복판 */
   private snapCandidates(page: number): { xs: number[]; ys: number[] } {
@@ -1167,7 +1167,7 @@ export class Editor {
       else if (d.kind === 'marquee') await this.marqueeDone(d);
       else if (d.kind === 'ink' && d.free) {
         const ch = await this.E.call<ObjChange>('addFree', [this.doc.id, key, { points: d.pts, stroke: this.props.stroke, width: this.props.width }]);
-        this.objEntry('자유선', ch); await this.afterCreate(d.page, ch.added[0]?.h);
+        this.objEntry('자유 곡선', ch); await this.afterCreate(d.page, ch.added[0]?.h);
       } else if (d.kind === 'ink' && d.pts.length > 1) {
         const id = await this.E.call<number>('addAnnot', [this.doc.id, key, { subtype: ANNOT.INK, ink: [d.pts], color: this.props.annotColor, width: this.props.width }]);
         this.annotEntry('펜', key, id);
@@ -1177,7 +1177,7 @@ export class Editor {
         if (this.tool === 'textbox') this.openTextBoxEditor(d.page, { x: r.x, y: r.y, w: Math.max(r.w, 120), h: Math.max(r.h, 30) });
         else if (big || this.tool === 'table') await this.areaDone(d.page, key, r, d);
       }
-    } catch (err: any) { toast('하지 못했습니다: ' + err.message); }
+    } catch (err: any) { toast('작업에 실패했습니다: ' + err.message); }
     this.paintPage(d.page);
     // 끌기 미리보기는 바뀐 자리가 실제로 다시 그려진 뒤에 걷어낸다 (원래 자리로 튀었다 오는 깜빡임 방지)
     if (this.ghost) {
@@ -1222,8 +1222,8 @@ export class Editor {
   disposeState(st?: { undoS?: Entry[]; redoS?: Entry[] }) { if (st?.undoS) this.clearStack(st.undoS); if (st?.redoS) this.clearStack(st.redoS); }
   private updateUndo() {
     this.undoBtn.disabled = !this.undoS.length; this.redoBtn.disabled = !this.redoS.length;
-    this.undoBtn.title = keyText(this.undoS.length ? `되돌리기: ${this.undoS[this.undoS.length - 1].label} (Ctrl+Z)` : '되돌리기 (Ctrl+Z)');
-    this.redoBtn.title = keyText(this.redoS.length ? `다시 하기: ${this.redoS[this.redoS.length - 1].label} (Ctrl+Y)` : '다시 하기 (Ctrl+Y)');
+    this.undoBtn.title = keyText(this.undoS.length ? `실행 취소: ${this.undoS[this.undoS.length - 1].label} (Ctrl+Z)` : '실행 취소 (Ctrl+Z)');
+    this.redoBtn.title = keyText(this.redoS.length ? `다시 실행: ${this.redoS[this.redoS.length - 1].label} (Ctrl+Y)` : '다시 실행 (Ctrl+Y)');
     this.countEl.textContent = this.undoS.length ? `변경 ${this.undoS.length}건` : '';
   }
   async undo() { await this.step(this.undoS, this.redoS, 'undo'); }
@@ -1233,15 +1233,15 @@ export class Editor {
     const e = from.pop(); if (!e) return;
     let ok: boolean | void;
     try { ok = await e[dir](); }
-    catch (err: any) { from.push(e); toast(`“${e.label}”을 ${dir === 'undo' ? '되돌리지' : '다시 하지'} 못했습니다: ${err.message}`); return; }
-    if (ok === false) toast(`“${e.label}”은 ${dir === 'undo' ? '되돌릴' : '다시 할'} 수 없습니다 (그 페이지가 다시 만들어졌습니다).`);
+    catch (err: any) { from.push(e); toast(`“${e.label}” ${dir === 'undo' ? '실행 취소' : '다시 실행'}에 실패했습니다: ${err.message}`); return; }
+    if (ok === false) toast(`“${e.label}” 작업은 ${dir === 'undo' ? '실행 취소' : '다시 실행'}할 수 없습니다 (해당 페이지가 다시 생성되었습니다).`);
     to.push(e);
     this.sel = null;
     if (e.structural) { this.dropCaches(); await this.app.reloadPages(); }
     if (e.noPaint) for (const k of e.keys) this.refreshInfo(k);
     else for (const k of e.keys) this.changed(k, e.keys.length === 1 && !e.structural ? e.region : undefined);
     this.updateUndo(); this.renderProps(); this.refreshAnnotList();
-    toast(`${dir === 'undo' ? '되돌림' : '다시 함'}: ${e.label}`, 1400);
+    toast(`${dir === 'undo' ? '실행 취소' : '다시 실행'}: ${e.label}`, 1400);
   }
   /** ObjChange 하나를 되돌리기 묶음에 넣을 수 있는 엔트리로 (push는 하지 않음) */
   private objChange(ch: ObjChange) {
@@ -1262,7 +1262,7 @@ export class Editor {
     });
     this.changed(ch.key, region);
     for (const k of ch.also || []) this.changed(k);
-    if (ch.also?.length) toast(`같은 양식을 함께 쓰는 다른 페이지 ${ch.also.length}곳도 정리했습니다 (그쪽 내용은 그대로입니다).`, 3600);
+    if (ch.also?.length) toast(`같은 양식을 함께 쓰는 다른 페이지 ${ch.also.length}곳도 함께 정리했습니다 (해당 페이지의 내용은 유지됩니다).`, 3600);
   }
   private annotEntry(label: string, key: number, aid: number) {
     const id = this.doc.id;
@@ -1275,7 +1275,7 @@ export class Editor {
   private placeEditor(page: number, r: Rect, size: number, opts: { font: string; color: string; bold: boolean; text: string; minW?: number; caretEnd?: boolean; matchW?: number }) {
     const pe = this.V.pageEl(page); if (!pe) return null;
     const z = this.V.zoom, p = this.V.pages[page];
-    const ta = h('textarea', { class: 'ed-text', spellcheck: 'false', 'aria-label': '글자 입력', wrap: 'off', cols: '1', rows: '1' }) as HTMLTextAreaElement;
+    const ta = h('textarea', { class: 'ed-text', spellcheck: 'false', 'aria-label': '텍스트 입력', wrap: 'off', cols: '1', rows: '1' }) as HTMLTextAreaElement;
     ta.value = opts.text;
     this.clearSelFor(page);
     Object.assign(ta.style, { left: r.x / p.w * 100 + '%', top: r.y / p.h * 100 + '%', fontSize: size * z + 'px', fontFamily: opts.font, color: opts.color, fontWeight: opts.bold ? '700' : '400', minWidth: (opts.minW || 40) * z + 'px', minHeight: size * 1.35 * z + 'px' });
@@ -1309,16 +1309,16 @@ export class Editor {
     if (run) { this.openRunEditor(page, run); return; }
     const obj = this.hitObj(page, x, y);
     if (obj?.type === 'textbox') { this.openTextBoxEditor(page, obj.rect, obj); return; }
-    if (toastIfNone) toast('여기에는 수정할 수 있는 글자가 없습니다. 새 글자는 “글자 추가”를 쓰세요.');
+    if (toastIfNone) toast('이 위치에는 편집할 수 있는 텍스트가 없습니다. 새 텍스트는 “텍스트 추가” 도구를 사용하세요.');
   }
   private openRunEditor(page: number, run: TextRun) {
     this.commitPending();
     const key = this.V.pages[page].key;
-    if (run.angle) toast('기울어진 글자도 수정할 수 있지만 입력 칸은 똑바로 보입니다.', 2200);
+    if (run.angle) toast('기울어진 텍스트도 편집할 수 있으며, 입력란은 수평으로 표시됩니다.', 2200);
     const ta = this.placeEditor(page, { x: run.rect.x - 2, y: run.rect.y - run.size * 0.12, w: run.rect.w, h: run.rect.h }, run.size, { font: this.fontFor(run), color: run.color, bold: run.bold, text: run.text, minW: run.rect.w + 4, caretEnd: true, matchW: run.rect.w });
     if (!ta) return;
     ta.classList.add('cover');
-    if (run.invisible) { ta.classList.add('ocr'); ta.title = '스캔 글자(OCR)를 고칩니다: 그림 속 글자를 종이색으로 덮고 새 글자를 씁니다'; }
+    if (run.invisible) { ta.classList.add('ocr'); ta.title = '스캔 텍스트(OCR)를 편집합니다: 이미지 속 텍스트를 배경색으로 덮고 새 텍스트를 입력합니다'; }
     // 편집 중에도 Ctrl+B/I/U가 먹히게 (textarea가 단축키를 삼키지 않도록 가로챈다)
     ta.addEventListener('keydown', e => {
       const k = e.key.toLowerCase();
@@ -1341,10 +1341,10 @@ export class Editor {
           // 그 자리 그림에서 글자 높이·굵기·명조/고딕을 읽어 최대한 비슷하게
           const st = await this.sampleColors(page, run.rect, run.text);
           const ch = await this.E.call<ObjChange>('editOcrRun', [this.doc.id, key, run.objs, text, { bg: st.bg, color: st.fg, font: st.serif ? 'nanum-myeongjo' : 'noto-sans', ink: st.ink, bold: st.bold, oldText: run.text }]);
-          this.objEntry(text ? '스캔 글자 수정' : '스캔 글자 삭제', ch);
+          this.objEntry(text ? '스캔 텍스트 편집' : '스캔 텍스트 삭제', ch);
           return;
         }
-        if (!text) { const ch = await this.E.call<ObjChange>('removeObjs', [this.doc.id, key, run.objs]); this.objEntry('글자 삭제', ch); return; }
+        if (!text) { const ch = await this.E.call<ObjChange>('removeObjs', [this.doc.id, key, run.objs]); this.objEntry('텍스트 삭제', ch); return; }
         const hadU = run.uobjs?.length ? [...run.uobjs] : null;
         const ch = await this.E.call<ObjChange>('editRun', [this.doc.id, key, run.objs, text]);
         if (hadU) {
@@ -1356,11 +1356,11 @@ export class Editor {
           const nr = (await this.getRuns(page)).find(r => r.objs.includes(ch.added[0]?.h));
           if (nr) { const ad = await this.E.call<ObjChange>('underlineObjs', [this.doc.id, key, nr.objs, true]); entries.push(this.objChange(ad)); keys.add(ad.key); spans.push(ad.bounds); }
           const region = keys.size === 1 && !ch.also?.length ? this.knownUnion(spans) : undefined;
-          this.pushGroup('글자 수정', [...keys], entries, region);
+          this.pushGroup('텍스트 편집', [...keys], entries, region);
           for (const k of keys) this.changed(k, region);
-        } else this.objEntry('글자 수정', ch);
-        if (ch.substituted && !this.warnedSub) { this.warnedSub = true; toast('원래 글꼴에 없는 글자가 있어 그 줄은 Noto Sans KR 글꼴로 넣었습니다. 글자로 저장되어 검색·복사가 됩니다.', 5200); }
-      } catch (e: any) { toast('글자를 고치지 못했습니다: ' + e.message); }
+        } else this.objEntry('텍스트 편집', ch);
+        if (ch.substituted && !this.warnedSub) { this.warnedSub = true; toast('원본 글꼴에 없는 문자가 있어 해당 줄은 Noto Sans KR 글꼴로 삽입했습니다. 텍스트로 저장되어 검색·복사할 수 있습니다.', 5200); }
+      } catch (e: any) { toast('텍스트를 편집할 수 없습니다: ' + e.message); }
     };
     this.bindEditorKeys(ta, commit);
     this.editing = { ta, commit, kind: 'run', at: { page, x: run.rect.x + Math.min(4, run.rect.w / 2), y: run.rect.y + run.rect.h / 2 } };
@@ -1419,10 +1419,10 @@ export class Editor {
       try {
         await ensureFont(this.app, this.props.font);
         const ch = await this.E.call<ObjChange>('addText', [this.doc.id, key, { x: x + 1.5, y: y - 1, text, size: this.props.fontSize, color: this.props.textColor, bold: this.props.bold, font: this.props.font }]);
-        this.objEntry('글자 추가', ch);
+        this.objEntry('텍스트 추가', ch);
         await this.afterCreate(page, ch.added[0]?.h, 'run'); // 넣은 글자를 선택해 둔다 → 바로 색·크기·글꼴을 바꿀 수 있다
-        this.app.status.querySelector('.st-hint')!.textContent = '넣은 글자가 선택되어 있습니다 · 위에서 색·크기·글꼴을 바로 바꿀 수 있습니다';
-      } catch (e: any) { toast('글자를 넣지 못했습니다: ' + e.message); }
+        this.app.status.querySelector('.st-hint')!.textContent = '삽입한 텍스트가 선택되었습니다 · 상단에서 색·크기·글꼴을 변경할 수 있습니다';
+      } catch (e: any) { toast('텍스트를 삽입할 수 없습니다: ' + e.message); }
     };
     this.bindEditorKeys(ta, commit);
     this.editing = { ta, commit, kind: 'new', restyle };
@@ -1434,7 +1434,7 @@ export class Editor {
     const key = this.V.pages[page].key, p = this.V.pages[page], z = this.V.zoom;
     const m = existing?.meta;
     if (m) Object.assign(this.props, { font: m.font || 'noto-sans', textColor: m.color, fontSize: m.size, bold: !!m.bold, align: m.align || 'left', border: m.border || '', tbFill: m.fill || '' });
-    const ta = h('textarea', { class: 'ed-text box', spellcheck: 'false', 'aria-label': '글상자 내용' }) as HTMLTextAreaElement;
+    const ta = h('textarea', { class: 'ed-text box', spellcheck: 'false', 'aria-label': '텍스트 상자 내용' }) as HTMLTextAreaElement;
     this.clearSelFor(page);
     ta.value = m?.text || '';
     const restyle = () => Object.assign(ta.style, {
@@ -1456,12 +1456,12 @@ export class Editor {
       try {
         await ensureFont(this.app, this.props.font);
         const spec = { ...(m || {}), x: r.x, y: r.y, w: r.w, minH: m?.minH ?? r.h, text, font: this.props.font, size: this.props.fontSize, color: this.props.textColor, bold: this.props.bold, align: this.props.align, border: this.props.border, bw: m?.bw ?? 1, fill: this.props.tbFill, pad: 6 };
-        if (existing && !text) { const ch = await this.E.call<ObjChange>('removeObjs', [this.doc.id, key, existing.objs]); this.objEntry('글상자 삭제', ch); this.sel = null; return; }
+        if (existing && !text) { const ch = await this.E.call<ObjChange>('removeObjs', [this.doc.id, key, existing.objs]); this.objEntry('텍스트 상자 삭제', ch); this.sel = null; return; }
         if (!text) return;
         const ch = await this.E.call<ObjChange>(existing ? 'replaceTextBox' : 'addTextBox', existing ? [this.doc.id, key, existing.objs, spec] : [this.doc.id, key, spec]);
-        this.objEntry(existing ? '글상자 수정' : '글상자', ch);
+        this.objEntry(existing ? '텍스트 상자 편집' : '텍스트 상자', ch);
         if (existing) await this.reselectObj(page, ch.added[0]?.h); else await this.afterCreate(page, ch.added[0]?.h);
-      } catch (e: any) { toast('글상자를 넣지 못했습니다: ' + e.message); }
+      } catch (e: any) { toast('텍스트 상자를 삽입할 수 없습니다: ' + e.message); }
     };
     ta.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); commit(true); } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); commit(); } });
     ta.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== ta && !document.activeElement?.closest('.ribbon-wrap')) commit(); }, 0));
@@ -1497,7 +1497,7 @@ export class Editor {
       const last: any = this.undoS[this.undoS.length - 1]; last.dx += dx; last.dy += dy; last.region = last.region && this.unionRect([last.region, region]);
     } else {
       const entry: any = {
-        label: '옮기기', keys: [key], nudgeKey: objs.join(), dx, dy, region: tr?.also?.length ? undefined : region,
+        label: '이동', keys: [key], nudgeKey: objs.join(), dx, dy, region: tr?.also?.length ? undefined : region,
         undo: () => this.E.call('transformObjs', [id, key, gen, objs, -entry.dx, -entry.dy]),
         redo: () => this.E.call('transformObjs', [id, key, gen, objs, entry.dx, entry.dy]),
       };
@@ -1524,7 +1524,7 @@ export class Editor {
     if (!objs.length) return;
     const gen = await this.E.call<number>('pageGen', [id, key]);
     const ch = await this.E.call<ObjChange | false>('cloneObjs', [id, key, gen, objs]);
-    if (!ch || !ch.added?.length) { toast('이 대상은 복사할 수 없습니다.'); this.paintPage(s.page); return; }
+    if (!ch || !ch.added?.length) { toast('이 항목은 복사할 수 없습니다.'); this.paintPage(s.page); return; }
     const handles = ch.added.map(a => a.h);
     if (dx || dy) await this.E.call('transformObjs', [id, key, ch.gen, handles, dx, dy]);
     // 다시 그릴 범위: 복사본이 놓일 자리 (원본 자리 + 옮긴 거리)
@@ -1551,16 +1551,16 @@ export class Editor {
       { label: '아래 맞춤', icon: 'alignBottom', action: () => this.alignSel('bottom') },
     ];
     if (n >= 3) items.push('-',
-      { label: '가로 고르게 벌리기', icon: 'distH', action: () => this.alignSel('hdist') },
-      { label: '세로 고르게 벌리기', icon: 'distV', action: () => this.alignSel('vdist') });
+      { label: '가로 균등 분배', icon: 'distH', action: () => this.alignSel('hdist') },
+      { label: '세로 균등 분배', icon: 'distV', action: () => this.alignSel('vdist') });
     menu({ x: r.left, y: r.bottom + 4 }, items);
   }
   /** 고른 객체들을 맞춘다 (주석 제외: 이동과 같은 대상) */
   private async alignSel(mode: 'left' | 'hcenter' | 'right' | 'top' | 'vcenter' | 'bottom' | 'hdist' | 'vdist') {
     const items = this.allSel().filter(x => x.kind !== 'annot');
-    if (!items.length) { toast('정렬할 객체를 고르세요.'); return; }
+    if (!items.length) { toast('정렬할 객체를 선택하세요.'); return; }
     const dist = mode === 'hdist' || mode === 'vdist';
-    if (dist && items.length < 3) { toast('고르게 벌리려면 3개 이상 골라야 합니다.'); return; }
+    if (dist && items.length < 3) { toast('균등 분배하려면 3개 이상 선택해야 합니다.'); return; }
     const page = items[0].page, key = items[0].key, id = this.doc.id;
     const rects = items.map(x => this.rectOf(x));
     const L = Math.min(...rects.map(r => r.x)), R = Math.max(...rects.map(r => r.x + r.w));
@@ -1613,12 +1613,12 @@ export class Editor {
     try {
       const r = await this.E.call<{ before: { h: number; idx: number }[]; also: number[]; changed: boolean }>('reorder', [id, key, objs, how]);
       for (const k of r.also) this.changed(k);
-      if (!r.changed) { toast(how === 'forward' ? '이미 겹친 객체 중 맨 앞에 있습니다.' : how === 'backward' ? '이미 겹친 객체 중 맨 뒤에 있습니다.' : '순서가 바뀌지 않았습니다.'); return; }
+      if (!r.changed) { toast(how === 'forward' ? '이미 맨 앞에 배치되어 있습니다.' : how === 'backward' ? '이미 맨 뒤에 배치되어 있습니다.' : '배치 순서가 변경되지 않았습니다.'); return; }
       const label = { front: '맨 앞으로 가져오기', back: '맨 뒤로 보내기', forward: '앞으로 가져오기', backward: '뒤로 보내기' }[how];
       this.push({ label, keys: [key], undo: () => this.E.call('restoreOrder', [id, key, r.before]), redo: () => this.E.call('reorder', [id, key, objs, how]) });
       this.changed(key);
       this.sel = keepSel; this.more = keepMore; this.paintPage(s.page); this.renderProps();
-    } catch (e: any) { toast('순서를 바꾸지 못했습니다: ' + e.message); }
+    } catch (e: any) { toast('배치 순서를 변경할 수 없습니다: ' + e.message); }
   }
   private arrangeMenu(ev: MouseEvent) {
     const r = (ev.currentTarget as HTMLElement).getBoundingClientRect();
@@ -1643,7 +1643,7 @@ export class Editor {
       this.changed(s.key, region); this.refreshAnnotList();
     } else {
       const ch = await this.E.call<ObjChange>('removeObjs', [this.doc.id, s.key, objs]);
-      this.objEntry(many ? `${many + 1}개 삭제` : s.kind === 'run' ? '글자 삭제' : '객체 삭제', ch, region);
+      this.objEntry(many ? `${many + 1}개 삭제` : s.kind === 'run' ? '텍스트 삭제' : '객체 삭제', ch, region);
     }
     this.renderProps(); this.app.updateStatus();
   }
@@ -1665,25 +1665,25 @@ export class Editor {
       await this.afterCreate(page, ch.added[0]?.h); // 방금 그린 도형을 선택해 둔다 → 색·굵기·크기를 바로 수정할 수 있다
     } else if (t === 'redact') {
       const textOnly = P.redactWhat === 'text';
-      if (!(await confirmBox(textOnly ? '영역의 글자만 삭제' : '영역 삭제', (textOnly ? '선택한 영역의 글자만 PDF에서 실제로 삭제합니다. 그림·선·표 테두리는 그대로 남습니다.' : '선택한 영역의 글자·그림·선을 PDF에서 실제로 삭제합니다. 덮어 가리는 것이 아니어서 개인정보를 삭제할 때 안전합니다.') + ' 저장하면 지운 내용은 파일에 남지 않습니다 (저장 전에는 Ctrl+Z로 되돌릴 수 있습니다).', '삭제', true))) return;
+      if (!(await confirmBox(textOnly ? '영역의 텍스트만 삭제' : '영역 삭제', (textOnly ? '선택한 영역의 텍스트만 PDF에서 실제로 삭제합니다. 이미지·선·표 테두리는 유지됩니다.' : '선택한 영역의 텍스트·이미지·선을 PDF에서 실제로 삭제합니다. 내용을 덮어 가리는 방식이 아니므로 개인정보 삭제에 적합합니다.') + ' 저장하면 삭제한 내용은 파일에 남지 않습니다 (저장 전에는 Ctrl+Z로 실행 취소할 수 있습니다).', '삭제', true))) return;
       // 되돌리기용으로 지우기 전·후 페이지를 따로 복사해 둔다 (이 복사본은 저장되지 않는다)
       const before = await this.E.call<number>('snapshotPage', [id, key]);
       if (textOnly) await this.E.call('redactText', [id, key, r]);
       else await this.E.call('redact', [id, key, r, P.redactFill === 'black' ? '#000000' : null]);
       const after = await this.E.call<number>('snapshotPage', [id, key]);
       this.push({
-        label: textOnly ? '영역의 글자 삭제' : '영역 삭제', keys: [key], structural: true,
+        label: textOnly ? '영역의 텍스트 삭제' : '영역 삭제', keys: [key], structural: true,
         undo: () => this.E.call('replacePage', [id, key, before]),
         redo: () => this.E.call('replacePage', [id, key, after]),
         dispose: () => { this.E.call('closeSnapshot', [before]); this.E.call('closeSnapshot', [after]); },
       });
       this.changed(key); this.app.markDirty();
-      toast(textOnly ? '영역의 글자를 지웠습니다. (Ctrl+Z로 되돌리기)' : '영역의 내용을 지웠습니다. (Ctrl+Z로 되돌리기)');
+      toast(textOnly ? '영역의 텍스트를 삭제했습니다. (Ctrl+Z로 실행 취소)' : '영역의 내용을 삭제했습니다. (Ctrl+Z로 실행 취소)');
     } else if (t === 'mosaic') {
       await this.mosaic(page, key, r);
     } else if (t === 'arect' || t === 'aellipse') {
       const aid = await this.E.call<number>('addAnnot', [id, key, { subtype: t === 'arect' ? ANNOT.SQUARE : ANNOT.CIRCLE, rect: r, color: P.annotColor, width: P.width }]);
-      this.annotEntry(t === 'arect' ? '사각 표시' : '원 표시', key, aid);
+      this.annotEntry(t === 'arect' ? '사각형 표시' : '타원 표시', key, aid);
     } else if (t === 'table') {
       await this.tableDialog(page, key, r);
     }
@@ -1699,7 +1699,7 @@ export class Editor {
     if (res.bitmap) { g.drawImage(res.bitmap, 0, 0); res.bitmap.close(); } else g.putImageData(new ImageData(res.data, W, H), 0, 0);
     pixelate(g, W, H, Math.max(4, Math.round(this.props.mosaicSize * k)));
     const blob = await new Promise<Blob | null>(ok => c.toBlob(ok, 'image/png'));
-    if (!blob) throw new Error('모자이크 그림을 만들지 못했습니다');
+    if (!blob) throw new Error('모자이크 이미지를 생성할 수 없습니다');
     const bytes = new Uint8Array(await blob.arrayBuffer());
     const before = await this.E.call<number>('snapshotPage', [id, key]);
     try {
@@ -1714,7 +1714,7 @@ export class Editor {
       dispose: () => { this.E.call('closeSnapshot', [before]); this.E.call('closeSnapshot', [after]); },
     });
     this.changed(key); this.app.markDirty();
-    toast('모자이크로 바꿨습니다. 원래 내용은 지워졌습니다. (Ctrl+Z로 되돌리기)');
+    toast('모자이크 처리했습니다. 원본 내용은 삭제되었습니다. (Ctrl+Z로 실행 취소)');
   }
 
   /* ───────────── 표 ───────────── */
@@ -1725,7 +1725,7 @@ export class Editor {
     const cols = h('input', { class: 'field num', type: 'number', value: '3', min: '1', max: '20' });
     const head = h('input', { type: 'checkbox', checked: '' });
     const res = await dialog({
-      title: '표 삽입', body: h('div', { class: 'form grid2' }, h('label', { class: 'lbl' }, '줄 수'), rows, h('label', { class: 'lbl' }, '칸 수'), cols, h('label', { class: 'chk' }, head, ' 첫 줄을 제목 줄로 (배경색·굵게)')),
+      title: '표 삽입', body: h('div', { class: 'form grid2' }, h('label', { class: 'lbl' }, '행 수'), rows, h('label', { class: 'lbl' }, '열 수'), cols, h('label', { class: 'chk' }, head, ' 첫 행을 머리글 행으로 (배경색·굵게)')),
       buttons: [{ label: '취소', value: false }, { label: '다음: 내용 입력', value: true, primary: true }],
       collect: () => ({ rows: +rows.value, cols: +cols.value, head: (head as HTMLInputElement).checked }),
     });
@@ -1738,7 +1738,7 @@ export class Editor {
   private openTableEditor(page: number, key: number, r: Rect, R: number, C: number, head: boolean) {
     this.closeTableEditor();
     const grid = h('div', { class: 'tbl-grid', style: { gridTemplateColumns: `repeat(${C}, 1fr)` } });
-    for (let i = 0; i < R * C; i++) grid.append(h('textarea', { class: 'tbl-cell' + (head && i < C ? ' head' : ''), rows: '1', 'aria-label': `${Math.floor(i / C) + 1}줄 ${i % C + 1}칸`, spellcheck: 'false' }));
+    for (let i = 0; i < R * C; i++) grid.append(h('textarea', { class: 'tbl-cell' + (head && i < C ? ' head' : ''), rows: '1', 'aria-label': `${Math.floor(i / C) + 1}행 ${i % C + 1}열`, spellcheck: 'false' }));
     const bar = h('div', { class: 'tbl-bar' },
       h('button', { class: 'btn sm', type: 'button', onclick: () => this.closeTableEditor() }, '취소'),
       h('button', { class: 'btn sm primary', type: 'button', onclick: () => this.commitTable() }, icon('check'), '표 삽입'));
@@ -1770,8 +1770,8 @@ export class Editor {
       }]);
       this.objEntry('표 삽입', ch);
       if (!this.toolLock) this.setTool('select');
-      toast('표를 넣었습니다. 칸 글자는 “글자 수정”로 나중에 수정할 수 있습니다.');
-    } catch (e: any) { toast('표를 넣지 못했습니다: ' + e.message); }
+      toast('표를 삽입했습니다. 셀 텍스트는 “텍스트 편집” 도구로 수정할 수 있습니다.');
+    } catch (e: any) { toast('표를 삽입할 수 없습니다: ' + e.message); }
   }
 
   /* ───────────── 이미지 / 서명 ───────────── */
@@ -1800,8 +1800,8 @@ export class Editor {
       this.setTool('select');
       this.sel = { kind: 'obj', page, key, obj: { h: ch.added[0].h, type: 'image', rect } };
       this.paintPage(page); this.renderProps();
-      toast('이미지를 넣었습니다. 끌어서 옮기고, 모서리·가장자리 점으로 크기를 바꿉니다 (비율 유지는 위 칸에서).');
-    } catch (e: any) { toast('이미지를 넣지 못했습니다: ' + e.message); }
+      toast('이미지를 삽입했습니다. 드래그하여 이동하고, 모서리·가장자리 핸들로 크기를 조절합니다 (비율 유지는 상단에서 설정).');
+    } catch (e: any) { toast('이미지를 삽입할 수 없습니다: ' + e.message); }
   }
   private async signature() {
     type SP = { x: number; y: number; t: number };
@@ -1850,13 +1850,13 @@ export class Editor {
       return { png: o.toDataURL('image/png'), ar: cw / chh, blob: new Promise<Blob>(res => o.toBlob(b => res(b!), 'image/png')) };
     };
 
-    const clear = h('button', { class: 'btn sm', type: 'button', onclick: () => { strokes.length = 0; cur = null; redraw(); } }, '다시 그리기');
+    const clear = h('button', { class: 'btn sm', type: 'button', onclick: () => { strokes.length = 0; cur = null; redraw(); } }, '다시 작성');
     // 문서에 넣지 않고 라이브러리에만 저장 — 창을 닫지 않으므로 여러 개 등록 가능
-    const saveBtn = h('button', { class: 'btn sm', type: 'button', title: '그린 서명을 목록에 저장(문서엔 넣지 않음)', onclick: () => {
-      const c2 = cropPng(); if (!c2) { toast('먼저 서명을 그려 주세요'); return; }
+    const saveBtn = h('button', { class: 'btn sm', type: 'button', title: '작성한 서명을 목록에 저장 (문서에는 삽입하지 않음)', onclick: () => {
+      const c2 = cropPng(); if (!c2) { toast('먼저 서명을 작성하세요'); return; }
       saveSignature({ id: 'sg' + Date.now().toString(36), png: c2.png, ar: c2.ar });
       strokes.length = 0; cur = null; redraw(); renderSaved();
-      toast('서명을 저장했습니다. 계속 그려 더 저장할 수 있습니다.');
+      toast('서명을 저장했습니다. 추가로 작성하여 저장할 수 있습니다.');
     } }, '서명 저장');
     const colors = h('div', { class: 'swatches' }, ...['#1b2a6b', '#1a1a1a', '#c0262d'].map(col => { const b = h('button', { class: 'sw' + (col === color ? ' on' : ''), type: 'button', style: { background: col }, 'aria-label': '펜 색', onclick: () => { color = col; colors.querySelectorAll('.sw').forEach(s => s.classList.toggle('on', (s as HTMLElement).style.background === col)); redraw(); } }); return b; }));
     const texBox = h('input', { type: 'checkbox', checked: '' }) as HTMLInputElement;
@@ -1870,13 +1870,13 @@ export class Editor {
     const renderSaved = () => {
       const list = loadSignatures();
       savedRow.textContent = '';
-      if (!list.length) { savedRow.append(h('p', { class: 'empty sm' }, '저장해 둔 서명이 없습니다. 아래에 그린 뒤 “이 서명 기억하기”를 켜고 삽입하면 다음에 바로 쓸 수 있습니다.')); return; }
-      savedRow.append(h('div', { class: 'sign-saved-hd' }, '저장해 둔 서명'));
+      if (!list.length) { savedRow.append(h('p', { class: 'empty sm' }, '저장된 서명이 없습니다. 아래에 서명을 작성한 후 “이 서명 저장”을 선택하고 삽입하면 다음부터 바로 사용할 수 있습니다.')); return; }
+      savedRow.append(h('div', { class: 'sign-saved-hd' }, '저장된 서명'));
       const grid = h('div', { class: 'sign-grid' });
       for (const sg of list) {
         const im = h('img', { src: sg.png, alt: '서명', class: 'sign-thumb-img' });
         const del = h('button', { class: 'tb sm sign-del', type: 'button', title: '삭제', 'aria-label': '이 서명 삭제', onclick: (e: MouseEvent) => { e.stopPropagation(); removeSignature(sg.id); renderSaved(); } }, icon('close'));
-        grid.append(h('button', { class: 'sign-thumb', type: 'button', title: '이 서명 넣기', onclick: () => { picked.png = sg.png; picked.ar = sg.ar; primaryBtn?.click(); } }, im, del));
+        grid.append(h('button', { class: 'sign-thumb', type: 'button', title: '이 서명 삽입', onclick: () => { picked.png = sg.png; picked.ar = sg.ar; primaryBtn?.click(); } }, im, del));
       }
       savedRow.append(grid);
     };
@@ -1886,7 +1886,7 @@ export class Editor {
       h('div', { class: 'sign-pad-box' }, c),
       h('div', { class: 'sign-tools' }, colors,
         h('label', { class: 'sign-opt' }, texBox, '펜 질감'),
-        h('label', { class: 'sign-opt' }, rememberBox, '이 서명 기억하기'),
+        h('label', { class: 'sign-opt' }, rememberBox, '이 서명 저장'),
         saveBtn, clear));
     const r = await dialog({
       title: '서명', wide: true, body,
@@ -1934,7 +1934,7 @@ export class Editor {
     const r = box ? this.squareish(box) : { x: x - def / 2, y: y - def / 2, w: def, h: def };
     const width = Math.max(0.6, Math.min(r.w, r.h) / 7);
     const ch = await this.E.call<ObjChange>('addMark', [id, key, { kind: this.props.checkKind, x: r.x, y: r.y, w: r.w, h: r.h, color: this.props.checkColor, width }]);
-    this.objEntry(this.props.checkKind === 'fill' ? '칠하기' : this.props.checkKind === 'x' ? '가위표' : '체크', ch);
+    this.objEntry(this.props.checkKind === 'fill' ? '채운 원' : this.props.checkKind === 'x' ? 'X 표시' : '체크', ch);
     this.sel = null; this.renderProps(); // 계속 다음 칸을 누를 수 있게 선택하지 않는다
   }
   /** 문서에 글자로 찍힌 네모칸(□ 등) 중 누른 곳에 가장 가까운 것을 찾는다. 못 찾으면 null */
@@ -1989,7 +1989,7 @@ export class Editor {
     return { x: r.x + (r.w - s) / 2, y: r.y + (r.h - s) / 2, w: s, h: s };
   }
   private async placeNote(page: number, x: number, y: number) {
-    const text = await this.noteDialog('메모 붙이기', '');
+    const text = await this.noteDialog('메모 추가', '');
     if (text === null) return;
     const key = this.V.pages[page].key;
     const aid = await this.E.call<number>('addAnnot', [this.doc.id, key, { subtype: ANNOT.TEXT, point: { x, y }, contents: text, color: this.props.annotColor === '#d0342c' ? '#ffd400' : this.props.annotColor }]);
@@ -1997,7 +1997,7 @@ export class Editor {
   }
   private async noteDialog(title: string, value: string) {
     const ta = h('textarea', { class: 'field note-field', rows: '5', 'aria-label': '메모 내용' }, value) as HTMLTextAreaElement;
-    const r = await dialog({ title, body: h('div', { class: 'form' }, ta, h('p', { class: 'hint' }, `작성자: ${this.app.prefs.author || '사용자'} · 도구 → 작성자 이름에서 바꿉니다.`)), buttons: [{ label: '취소', value: false }, { label: '저장', value: true, primary: true }], collect: () => ta.value });
+    const r = await dialog({ title, body: h('div', { class: 'form' }, ta, h('p', { class: 'hint' }, `작성자: ${this.app.prefs.author || '사용자'} · 도구 → 작성자 이름에서 변경할 수 있습니다.`)), buttons: [{ label: '취소', value: false }, { label: '저장', value: true, primary: true }], collect: () => ta.value });
     return r?.value ? (r.data as string) : null;
   }
   private async editAnnotContents(a: AnnotInfo) {
@@ -2017,10 +2017,10 @@ export class Editor {
     const panel = this.annotPanel?.firstElementChild as HTMLElement | undefined; if (!panel || !this.app.doc) return;
     const n = this.V.pages.length;
     const all: AnnotInfo[] = [];
-    panel.innerHTML = '<p class="empty"><span class="spin sm"></span> 주석을 모으는 중…</p>';
+    panel.innerHTML = '<p class="empty"><span class="spin sm"></span> 주석을 불러오는 중…</p>';
     for (let i = 0; i < n; i++) { try { all.push(...(await this.getAnnots(i)).map(a => ({ ...a, page: i }))); } catch { /* */ } }
     panel.innerHTML = '';
-    if (!all.length) { panel.append(h('p', { class: 'empty' }, '주석이 없습니다. 위의 주석 도구로 형광펜·메모·펜 표시를 남겨 보세요.')); return; }
+    if (!all.length) { panel.append(h('p', { class: 'empty' }, '주석이 없습니다. 상단의 주석 도구로 형광펜·메모·펜 주석을 추가할 수 있습니다.')); return; }
     panel.append(h('div', { class: 'al-head' }, `주석 ${all.length}개`));
     let lastPage = -1;
     for (const a of all) {
@@ -2033,7 +2033,7 @@ export class Editor {
           h('span', { class: 'al-meta' }, [a.author, d ? `${d[2]}.${d[3]} ${d[4] || ''}:${d[5] || ''}` : ''].filter(Boolean).join(' · ')),
           a.contents ? h('span', { class: 'al-text' }, a.contents) : null),
         h('div', { class: 'al-act' },
-          h('button', { class: 'tb sm', type: 'button', title: '내용 수정', 'aria-label': '내용 수정', onclick: () => this.editAnnotContents(a) }, icon('edit')),
+          h('button', { class: 'tb sm', type: 'button', title: '내용 편집', 'aria-label': '내용 편집', onclick: () => this.editAnnotContents(a) }, icon('edit')),
           h('button', { class: 'tb sm', type: 'button', title: '삭제', 'aria-label': '삭제', onclick: async () => { this.sel = { kind: 'annot', page: a.page, key: this.V.pages[a.page].key, annot: a }; await this.deleteSel(); } }, icon('trash')))));
     }
   }
@@ -2054,7 +2054,7 @@ export class Editor {
     for (const k of keys) await this.E.call('rotatePage', [id, k, dir]);
     this.push({ label: '페이지 회전', keys, structural: true, undo: async () => { for (const k of keys) await this.E.call('rotatePage', [id, k, -dir]); }, redo: async () => { for (const k of keys) await this.E.call('rotatePage', [id, k, dir]); } });
     await this.app.reloadPages(); keys.forEach(k => this.changed(k));
-    toast(`${keys.length === all.length ? '모든 페이지' : keys.length + '페이지'}을 ${dir > 0 ? '오른쪽' : '왼쪽'}으로 돌렸습니다.`, 1600);
+    toast(`${keys.length === all.length ? '모든 페이지' : keys.length + '페이지'}을 ${dir > 0 ? '오른쪽' : '왼쪽'}으로 회전했습니다.`, 1600);
   }
   /** 회전 단추: 범위 선택 */
   private rotateMenu(ev: MouseEvent, dir: number) {
@@ -2083,7 +2083,7 @@ export class Editor {
     }
     if (!moves.length) return;
     for (const m of moves) await this.E.call('movePage', [id, m.key, m.to]);
-    this.push({ label: sel.length > 1 ? `${sel.length}페이지 옮기기` : '페이지 옮기기', keys: [], structural: true,
+    this.push({ label: sel.length > 1 ? `${sel.length}페이지 이동` : '페이지 이동', keys: [], structural: true,
       undo: async () => { for (const m of [...moves].reverse()) await this.E.call('movePage', [id, m.key, m.from]); },
       redo: async () => { for (const m of moves) await this.E.call('movePage', [id, m.key, m.to]); } });
     await this.app.reloadPages(pos);
@@ -2093,13 +2093,13 @@ export class Editor {
     const key = await this.E.call<number>('insertBlank', [id, at, ref.w, ref.h]);
     this.push({ label: '빈 페이지 삽입', keys: [], structural: true, undo: () => this.E.call('removePages', [id, [key]]), redo: () => this.E.call('insertBlank', [id, at, ref.w, ref.h, key]) });
     await this.app.reloadPages(at);
-    toast(`${at + 1}페이지에 빈 페이지를 넣었습니다.`);
+    toast(`${at + 1}페이지에 빈 페이지를 삽입했습니다.`);
   }
   /** only: 지울 페이지(키)를 직접 줄 때 — 이미 확인을 받았으므로 다시 묻지 않는다 */
   async deletePages(only?: number[]) {
     const keys = only || this.targets(), id = this.doc.id;
     if (keys.length >= this.V.pages.length) { toast('모든 페이지를 삭제할 수는 없습니다.'); return; }
-    if (!only && keys.length > 1 && !(await confirmBox('페이지 삭제', `${keys.length}페이지를 삭제할까요? Ctrl+Z로 되돌릴 수 있습니다.`, '삭제', true))) return;
+    if (!only && keys.length > 1 && !(await confirmBox('페이지 삭제', `${keys.length}페이지를 삭제하시겠습니까? Ctrl+Z로 실행 취소할 수 있습니다.`, '삭제', true))) return;
     if (this.editing) this.commitPending();
     const saved: { key: number; at: number; tmp: number }[] = [];
     const order = keys.map(k => ({ k, at: this.V.pages.findIndex(p => p.key === k) })).sort((a, b) => b.at - a.at);
@@ -2112,13 +2112,13 @@ export class Editor {
     this.push(entry);
     this.app.sidebar.selected.clear();
     await this.app.reloadPages();
-    toast(`${keys.length}페이지를 지웠습니다.`);
+    toast(`${keys.length}페이지를 삭제했습니다.`);
   }
   async movePage(key: number, to: number) {
     const id = this.doc.id, from = this.V.pages.findIndex(p => p.key === key);
     if (from === to || from < 0) return;
     await this.E.call('movePage', [id, key, to]);
-    this.push({ label: '페이지 옮기기', keys: [], structural: true, undo: () => this.E.call('movePage', [id, key, from]), redo: () => this.E.call('movePage', [id, key, to]) });
+    this.push({ label: '페이지 이동', keys: [], structural: true, undo: () => this.E.call('movePage', [id, key, from]), redo: () => this.E.call('movePage', [id, key, to]) });
     await this.app.reloadPages(to);
   }
   async shiftPages(dir: number) {
@@ -2129,7 +2129,7 @@ export class Editor {
     const seq = dir < 0 ? idx : [...idx].reverse();
     for (const i of seq) await this.E.call('movePage', [id, this.V.pages[i].key, i + dir]);
     const moves = seq.map(i => ({ key: this.V.pages[i].key, from: i, to: i + dir }));
-    this.push({ label: '페이지 옮기기', keys: [], structural: true, undo: async () => { for (const m of [...moves].reverse()) await this.E.call('movePage', [id, m.key, m.from]); }, redo: async () => { for (const m of moves) await this.E.call('movePage', [id, m.key, m.to]); } });
+    this.push({ label: '페이지 이동', keys: [], structural: true, undo: async () => { for (const m of [...moves].reverse()) await this.E.call('movePage', [id, m.key, m.from]); }, redo: async () => { for (const m of moves) await this.E.call('movePage', [id, m.key, m.to]); } });
     await this.app.reloadPages(this.V.current + dir);
   }
   async imagePages(files?: File[], atIndex?: number) {
@@ -2140,14 +2140,14 @@ export class Editor {
     const prep = await prepareImagePages(this.app, files, at); if (!prep) return;
     const list = prep.files;
     const id = this.doc.id, mode = prep.mode;
-    const specs: any[] = []; for (const f of list) { try { specs.push(await loadImage(f, f.name)); } catch { toast(`“${f.name}”은 읽을 수 없는 이미지입니다.`); } }
+    const specs: any[] = []; for (const f of list) { try { specs.push(await loadImage(f, f.name)); } catch { toast(`“${f.name}” 파일은 읽을 수 없는 이미지입니다.`); } }
     if (!specs.length) return;
     const cur = { keys: [] as number[] };
     const add = async () => { cur.keys = []; for (let i = 0; i < specs.length; i++) cur.keys.push(await this.E.call<number>('addImagePage', [id, at + i, specs[i], mode])); };
     await add();
     this.push({ label: '이미지 페이지 삽입', keys: [], structural: true, undo: () => this.E.call('removePages', [id, cur.keys]), redo: add });
     await this.app.reloadPages(at);
-    toast(`이미지 ${specs.length}장을 페이지로 넣었습니다.`);
+    toast(`이미지 ${specs.length}개를 페이지로 삽입했습니다.`);
   }
   async mergePdf(given?: { name: string; bytes: Uint8Array }[], atIndex?: number) {
     const files = given || await this.app.platform.pickPdfs(true);
@@ -2161,16 +2161,16 @@ export class Editor {
         const r = await this.E.call<{ keys?: number[]; error?: string }>('importPdf', [id, f.bytes, pw, at]);
         if (r.keys) {
           const cur = { keys: r.keys }, at0 = at, bytes = f.bytes, pw0 = pw;
-          this.push({ label: 'PDF 합치기', keys: [], structural: true,
+          this.push({ label: 'PDF 병합', keys: [], structural: true,
             undo: () => this.E.call('removePages', [id, cur.keys]),
             redo: async () => { cur.keys = (await this.E.call<{ keys: number[] }>('importPdf', [id, bytes, pw0, at0])).keys; } });
           at += r.keys.length; total += r.keys.length; break;
         }
-        if (r.error === 'password') { const v = await promptBox('암호가 걸린 문서', `“${f.name}”의 암호를 입력하세요.`, '', { type: 'password' }); if (v === null) break; pw = v; continue; }
-        toast(`“${f.name}”을 읽지 못했습니다.`); break;
+        if (r.error === 'password') { const v = await promptBox('암호로 보호된 문서', `“${f.name}” 문서의 암호를 입력하세요.`, '', { type: 'password' }); if (v === null) break; pw = v; continue; }
+        toast(`“${f.name}” 파일을 읽을 수 없습니다.`); break;
       }
     }
-    if (total) { await this.app.reloadPages(start); toast(`${start + 1}페이지 자리에 ${total}페이지를 넣었습니다. Ctrl+Z로 되돌릴 수 있습니다.`); }
+    if (total) { await this.app.reloadPages(start); toast(`${start + 1}페이지 위치에 ${total}페이지를 삽입했습니다. Ctrl+Z로 실행 취소할 수 있습니다.`); }
   }
   /** 페이지 추출 창 (범위·한 장씩·파일 이름 규칙) */
   extract() { import('../tools.ts').then(m => m.extractPages(this.app)); }
@@ -2214,46 +2214,46 @@ export class Editor {
     } finally { b.done(); }
     const out = await scanDialog(srcs, { title: idx.length > 1 ? `문서 보정 (${idx.length}페이지)` : '문서 보정', ok: '보정 적용' });
     if (!out) return;
-    const b2 = busy('보정한 페이지를 넣는 중…');
+    const b2 = busy('보정한 페이지를 적용하는 중…');
     const changes: ObjChange[] = [];
     try {
       for (const [n, c] of out.entries()) {
-        b2.set(`보정한 페이지를 넣는 중… ${n + 1}/${out.length}`);
+        b2.set(`보정한 페이지를 적용하는 중… ${n + 1}/${out.length}`);
         const bytes = new Uint8Array(await (await toBlob(c, 'color')).arrayBuffer());
         changes.push(await this.E.call<ObjChange>('replaceWithImage', [id, keys[n], { bytes, kind: 'jpg', iw: c.width, ih: c.height }]));
       }
-    } catch (e: any) { toast('보정하지 못했습니다: ' + e.message); }
+    } catch (e: any) { toast('보정에 실패했습니다: ' + e.message); }
     finally { b2.done(); }
     if (!changes.length) return;
     this.push({ label: '문서 보정', keys: changes.map(c => c.key),
       undo: async () => { for (const c of changes) { await this.E.call('detach', [id, c.key, c.gen, c.added]); await this.E.call('attach', [id, c.key, c.gen, c.removed]); } },
       redo: async () => { for (const c of changes) { await this.E.call('detach', [id, c.key, c.gen, c.removed]); await this.E.call('attach', [id, c.key, c.gen, c.added]); } } });
     for (const c of changes) this.changed(c.key);
-    if (await confirmBox('문서 보정', `${changes.length}페이지를 보정했습니다. 이어서 글자 인식(OCR)을 해서 찾기·복사가 되게 할까요?`, '글자 인식')) {
-      const b3 = busy('글자 인식 엔진을 준비하는 중…');
+    if (await confirmBox('문서 보정', `${changes.length}페이지를 보정했습니다. 이어서 텍스트 인식(OCR)을 실행하여 검색·복사할 수 있도록 하시겠습니까?`, '텍스트 인식')) {
+      const b3 = busy('텍스트 인식 엔진을 준비하는 중…');
       try {
         const { ocrPages } = await import('./ocr.ts');
         const r = await ocrPages(this.E, id, changes.map(c => ({ index: this.V.pages.findIndex(p => p.key === c.key), key: c.key })), { progress: m => b3.set(m) });
-        if (r.changes.length) this.push({ label: '글자 인식', keys: r.changes.map(c => c.key), undo: async () => { for (const c of r.changes) { await this.E.call('detach', [id, c.key, c.gen, c.added]); await this.E.call('attach', [id, c.key, c.gen, c.removed]); } }, redo: async () => { for (const c of r.changes) { await this.E.call('detach', [id, c.key, c.gen, c.removed]); await this.E.call('attach', [id, c.key, c.gen, c.added]); } } });
+        if (r.changes.length) this.push({ label: '텍스트 인식', keys: r.changes.map(c => c.key), undo: async () => { for (const c of r.changes) { await this.E.call('detach', [id, c.key, c.gen, c.added]); await this.E.call('attach', [id, c.key, c.gen, c.removed]); } }, redo: async () => { for (const c of r.changes) { await this.E.call('detach', [id, c.key, c.gen, c.removed]); await this.E.call('attach', [id, c.key, c.gen, c.added]); } } });
         for (const c of r.changes) this.changed(c.key);
-        toast(`낱말 ${r.words}개를 인식했습니다. 이제 찾기(Ctrl+F)가 됩니다.`, 4000);
-      } catch (e: any) { toast('글자 인식을 하지 못했습니다: ' + e.message); }
+        toast(`단어 ${r.words}개를 인식했습니다. 이제 검색(Ctrl+F)할 수 있습니다.`, 4000);
+      } catch (e: any) { toast('텍스트 인식에 실패했습니다: ' + e.message); }
       finally { b3.done(); }
     }
   }
   private async ocrDialog() {
-    const sel = h('select', { class: 'field' }, h('option', { value: 'cur' }, `현재 페이지 (${this.V.current + 1}페이지)`), h('option', { value: 'empty' }, '글자가 없는 페이지 모두 (스캔 페이지)'), h('option', { value: 'all' }, '모든 페이지'));
+    const sel = h('select', { class: 'field' }, h('option', { value: 'cur' }, `현재 페이지 (${this.V.current + 1}페이지)`), h('option', { value: 'empty' }, '텍스트가 없는 모든 페이지 (스캔 페이지)'), h('option', { value: 'all' }, '모든 페이지'));
     const up = h('input', { type: 'checkbox', checked: '' }) as HTMLInputElement;
-    const r = await dialog({ title: '글자 인식 (OCR)', body: h('div', { class: 'form' }, h('p', {}, '스캔한 페이지의 글자를 한국어·영어로 인식해 보이지 않는 글자층으로 얹습니다. 모양은 그대로이고, 저장하면 다른 프로그램에서도 검색·복사가 됩니다. 다시 인식하면 예전 글자층을 바꿉니다. 인식은 이 컴퓨터 안에서만 합니다.'), h('label', { class: 'lbl' }, '대상'), sel,
-      h('label', { class: 'chk' }, up, ' 옆으로 눕거나 거꾸로 된 페이지는 먼저 바로 세우기')), buttons: [{ label: '취소', value: false }, { label: '인식 시작', value: true, primary: true }], collect: () => sel.value });
+    const r = await dialog({ title: '텍스트 인식 (OCR)', body: h('div', { class: 'form' }, h('p', {}, '스캔한 페이지의 텍스트를 한국어·영어로 인식하여 보이지 않는 텍스트 레이어로 추가합니다. 페이지 모양은 유지되며, 저장 후 다른 프로그램에서도 검색·복사할 수 있습니다. 다시 인식하면 기존 텍스트 레이어를 대체합니다. 인식은 이 컴퓨터에서만 처리됩니다.'), h('label', { class: 'lbl' }, '대상'), sel,
+      h('label', { class: 'chk' }, up, ' 회전되거나 뒤집힌 페이지는 먼저 방향 보정')), buttons: [{ label: '취소', value: false }, { label: '인식 시작', value: true, primary: true }], collect: () => sel.value });
     if (!r?.value) return;
     const which = r.data as string;
     const id = this.doc.id;
     const pages = which === 'cur' ? [this.V.current] : this.V.pages.map((_, i) => i);
     const keysAt = this.V.pages.map(p => p.key); // 도중에 다른 탭으로 가도 이 문서의 페이지에 넣는다
-    const b = busy('글자 인식 엔진을 준비하는 중…');
+    const b = busy('텍스트 인식 엔진을 준비하는 중…');
     let cancelled = false;
-    const cancelBtn = h('button', { class: 'btn sm', type: 'button', onclick: () => { cancelled = true; } }, '그만');
+    const cancelBtn = h('button', { class: 'btn sm', type: 'button', onclick: () => { cancelled = true; } }, '중지');
     document.querySelector('.busy-card')?.append(cancelBtn);
     const changes: ObjChange[] = [];
     let done = 0, words = 0, rotated: { key: number; turns: number }[] = [];
@@ -2262,17 +2262,17 @@ export class Editor {
       const r = await ocrPages(this.E, id, pages.map(i => ({ index: i, key: keysAt[i] })), { skipText: which === 'empty', progress: m => b.set(m), cancelled: () => cancelled, upright: up.checked });
       changes.push(...r.changes); done = r.done; words = r.words; rotated = r.rotated;
       for (const c of r.changes) this.changed(c.key);
-    } catch (e: any) { b.done(); toast('글자 인식을 하지 못했습니다: ' + e.message, 5000); return; }
+    } catch (e: any) { b.done(); toast('텍스트 인식에 실패했습니다: ' + e.message, 5000); return; }
     b.done();
     if (changes.length || rotated.length) {
       this.push({
-        label: '글자 인식', keys: changes.map(c => c.key), structural: rotated.length > 0,
+        label: '텍스트 인식', keys: changes.map(c => c.key), structural: rotated.length > 0,
         undo: async () => { for (const c of changes) { await this.E.call('detach', [id, c.key, c.gen, c.added]); await this.E.call('attach', [id, c.key, c.gen, c.removed]); } for (const t of rotated) await this.E.call('rotatePage', [id, t.key, -t.turns]); },
         redo: async () => { for (const t of rotated) await this.E.call('rotatePage', [id, t.key, t.turns]); for (const c of changes) { await this.E.call('detach', [id, c.key, c.gen, c.removed]); await this.E.call('attach', [id, c.key, c.gen, c.added]); } },
       });
       if (rotated.length) await this.app.reloadPages();
     }
-    toast(done ? `${done}페이지에서 낱말 ${words}개를 인식했습니다.${rotated.length ? ` ${rotated.length}페이지는 바로 세웠습니다.` : ''} 이제 찾기(Ctrl+F)로 검색됩니다.` : '인식할 페이지가 없었습니다 (이미 글자가 있는 페이지는 건너뜁니다).', 5000);
+    toast(done ? `${done}페이지에서 단어 ${words}개를 인식했습니다.${rotated.length ? ` ${rotated.length}페이지는 방향을 보정했습니다.` : ''} 이제 검색(Ctrl+F)할 수 있습니다.` : '인식할 페이지가 없습니다 (텍스트가 있는 페이지는 제외됩니다).', 5000);
   }
   /** 암호 걸기·바꾸기·없애기 (한 창에서) */
   async passwordDialog() {
@@ -2283,33 +2283,33 @@ export class Editor {
     show.addEventListener('change', () => { a.type = b2.type = show.checked ? 'text' : 'password'; });
     const err = h('p', { class: 'warn', hidden: true });
     const body = h('div', { class: 'form pw-form' },
-      enc ? h('p', { class: 'hint' }, '이 문서에는 열기 암호가 걸려 있습니다. 새 암호로 바꾸거나 암호를 없앨 수 있습니다.') : null,
-      h('label', { class: 'lbl' }, enc ? '새 열기 암호' : '열기 암호'), a, h('label', { class: 'lbl' }, '한 번 더'), b2,
-      h('label', { class: 'chk' }, show, ' 암호 보이기'), err,
-      h('p', { class: 'hint' }, 'AES-256으로 암호화합니다. 저장해야 적용되고, 암호를 잊으면 아무도 열 수 없습니다.'));
+      enc ? h('p', { class: 'hint' }, '이 문서에는 문서 열기 암호가 설정되어 있습니다. 암호를 변경하거나 해제할 수 있습니다.') : null,
+      h('label', { class: 'lbl' }, enc ? '새 문서 열기 암호' : '문서 열기 암호'), a, h('label', { class: 'lbl' }, '암호 확인'), b2,
+      h('label', { class: 'chk' }, show, ' 암호 표시'), err,
+      h('p', { class: 'hint' }, 'AES-256으로 암호화합니다. 저장 시 적용되며, 암호를 분실하면 문서를 열 수 없습니다.'));
     const check = () => {
-      const msg = !a.value ? '암호를 입력하세요.' : a.value !== b2.value ? '두 암호가 다릅니다.' : '';
+      const msg = !a.value ? '암호를 입력하세요.' : a.value !== b2.value ? '암호가 일치하지 않습니다.' : '';
       err.textContent = msg; err.hidden = !msg; return !msg;
     };
     const buttons: any[] = [{ label: '취소', value: 'cancel' }];
-    if (enc) buttons.unshift({ label: '암호 없애기', value: 'remove', danger: true, left: true });
-    buttons.push({ label: enc ? '바꾸기' : '암호 걸기', value: 'set', primary: true });
+    if (enc) buttons.unshift({ label: '암호 해제', value: 'remove', danger: true, left: true });
+    buttons.push({ label: enc ? '변경' : '암호 설정', value: 'set', primary: true });
     let res: any;
     for (;;) {
-      res = await dialog({ title: enc ? '문서 암호' : '문서 암호 걸기', body, buttons, onOpen: () => a.focus() });
+      res = await dialog({ title: enc ? '문서 암호' : '문서 암호 설정', body, buttons, onOpen: () => a.focus() });
       if (!res || res.value !== 'set' || check()) break;
     }
     if (!res || res.value === 'cancel') return;
     if (res.value === 'remove') {
-      if (!(await confirmBox('암호 없애기', '저장할 때 암호를 없앱니다. 누구나 열 수 있게 됩니다.', '없애기', true))) return;
+      if (!(await confirmBox('암호 해제', '저장 시 암호가 해제되며, 누구나 문서를 열 수 있게 됩니다.', '해제', true))) return;
       await this.E.call('removePassword', [this.doc.id]);
       this.doc.info.encrypted = false; this.app.markDirty(); this.app.updateStatus();
-      toast('저장하면 암호가 풀립니다.');
+      toast('저장하면 암호가 해제됩니다.');
       return;
     }
     await this.E.call('setPassword', [this.doc.id, a.value, '']);
     this.doc.info.encrypted = true; this.app.markDirty(); this.app.updateStatus();
-    toast('저장하면 암호가 걸립니다.');
+    toast('저장하면 암호가 설정됩니다.');
   }
   private async editMeta() {
     const i = this.doc.info;
@@ -2321,14 +2321,14 @@ export class Editor {
     const id = this.doc.id;
     await this.E.call('setMeta', [id, 'Title', nt]); await this.E.call('setMeta', [id, 'Author', na]); await this.E.call('setMeta', [id, 'Subject', ns]);
     Object.assign(i, { title: nt, author: na, subject: ns });
-    this.app.markDirty(); toast('문서 속성을 바꿨습니다. 저장하면 반영됩니다.');
+    this.app.markDirty(); toast('문서 속성을 변경했습니다. 저장 시 반영됩니다.');
   }
   private async setAuthor() {
-    const v = await promptBox('작성자 이름', '주석에 남길 이름', this.app.prefs.author || '', { hint: '새로 만드는 메모·형광펜에 이 이름이 들어갑니다.' });
+    const v = await promptBox('작성자 이름', '주석에 기록할 이름', this.app.prefs.author || '', { hint: '새로 작성하는 메모·형광펜 등의 주석에 이 이름이 기록됩니다.' });
     if (v === null) return;
     this.app.prefs.author = v.trim(); this.app.savePrefs();
     this.E.call('setAuthor', [v.trim() || '사용자']);
-    toast('작성자 이름을 바꿨습니다.');
+    toast('작성자 이름을 변경했습니다.');
   }
 
   /* ───────────── 키보드 / 단축 메뉴 ───────────── */
@@ -2369,20 +2369,20 @@ export class Editor {
     const canGroup = all.length >= 2 && all.every(q => q.kind !== 'annot');
     const grouped = all.some(q => this.groupOf(q));
     menu({ x: e.clientX, y: e.clientY }, [
-      ...(run ? [{ label: '이 글자 수정', icon: 'editText' as IconName, hint: 'Enter', action: () => this.openRunEditor(page, run) }] : []),
-      ...(canGroup && !grouped ? [{ label: '묶기', icon: 'layers' as IconName, action: () => this.group() }] : []),
-      ...(grouped ? [{ label: '묶기 풀기', icon: 'layers' as IconName, action: () => this.ungroup() }] : []),
+      ...(run ? [{ label: '이 텍스트 편집', icon: 'editText' as IconName, hint: 'Enter', action: () => this.openRunEditor(page, run) }] : []),
+      ...(canGroup && !grouped ? [{ label: '그룹화', icon: 'layers' as IconName, action: () => this.group() }] : []),
+      ...(grouped ? [{ label: '그룹 해제', icon: 'layers' as IconName, action: () => this.ungroup() }] : []),
       ...(run || obj ? [
         { label: '맨 앞으로 가져오기', icon: 'front' as IconName, action: () => this.arrange('front') },
         { label: '앞으로 가져오기', icon: 'up' as IconName, action: () => this.arrange('forward') },
         { label: '뒤로 보내기', icon: 'down' as IconName, action: () => this.arrange('backward') },
         { label: '맨 뒤로 보내기', icon: 'back' as IconName, action: () => this.arrange('back') }, '-' as const,
         { label: '삭제', icon: 'trash' as IconName, hint: 'Delete', action: () => this.deleteSel() }, '-' as const] : []),
-      { label: '여기에 글자 추가', icon: 'addText', action: () => this.openNewTextEditor(page, x, y - this.props.fontSize * 0.7) },
-      { label: '여기에 메모 붙이기', icon: 'note', action: () => this.placeNote(page, x, y) },
+      { label: '여기에 텍스트 추가', icon: 'addText', action: () => this.openNewTextEditor(page, x, y - this.props.fontSize * 0.7) },
+      { label: '여기에 메모 추가', icon: 'note', action: () => this.placeNote(page, x, y) },
       { label: '이미지 삽입…', icon: 'image', action: () => this.pickImage() },
       { label: '서명 삽입…', icon: 'pen', action: () => this.signature() }, '-',
-      { label: '보기 모드로', icon: 'view', hint: 'Ctrl+E', action: () => this.app.setMode('view') },
+      { label: '보기 모드로 전환', icon: 'view', hint: 'Ctrl+E', action: () => this.app.setMode('view') },
     ]);
     return true;
   }

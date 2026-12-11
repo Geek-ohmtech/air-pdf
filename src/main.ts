@@ -24,7 +24,7 @@ if (batch.files.length) {
 }
 // 다른 창에서 떼어 낸 탭으로 연 새 창
 const transfer = (window as any).__AIRPDF_TRANSFER__ ?? new URL(location.href).searchParams.get('transfer');
-if (transfer && platform.tabs) { say('문서를 옮겨 오는 중…'); await app.adoptTransfer(+transfer); }
+if (transfer && platform.tabs) { say('문서를 가져오는 중…'); await app.adoptTransfer(+transfer); }
 hideSplash();
 const params = new URL(location.href).searchParams;
 if (params.get('mode') === 'edit' && app.doc) app.setMode('edit');

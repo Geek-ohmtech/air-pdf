@@ -1,4 +1,4 @@
-// 바뀐 점(변경 내역): 앱에 들어 있는 기록(changelog.json)과 업데이트 안내(latest.json의 notes) 둘 다 다룬다
+// 변경사항: 앱에 들어 있는 기록(changelog.json)과 업데이트 안내(latest.json의 notes) 둘 다 다룬다
 import log from '../changelog.json';
 import { h } from './dom.ts';
 
@@ -14,7 +14,7 @@ export function cmpVer(a: string, b: string) {
 
 /** latest.json notes 글을 버전별로 나눈다:
  *  ## 0.9.14 (2026-12-07)
- *  - 바뀐 점 …
+ *  - 변경사항 …
  *  옛 형식(한 줄 글)이면 버전 하나짜리로 돌려준다 */
 export function parseNotes(text: string, fallbackVersion: string): NoteEntry[] {
   const out: NoteEntry[] = []; let cur: NoteEntry | null = null;

@@ -33,7 +33,7 @@ await page.mouse.dblclick(...at(r1.rect.x + 10, r1.rect.y + r1.rect.h / 2)); awa
 ok((await page.inputValue('textarea.ed-text')) === '출근율 2단계 산정 후', '글자마다 나뉜 줄도 한 번에 고치기: ' + await page.inputValue('textarea.ed-text'));
 await page.keyboard.press('Escape');
 
-console.log('겹친 순서');
+console.log('배치 순서');
 await page.click('.rt[data-tool="rect"]');
 await page.mouse.move(...at(380, 520)); await page.mouse.down(); await page.mouse.move(...at(480, 600), { steps: 4 }); await page.mouse.up(); await page.waitForTimeout(600);
 await page.click('.rt[data-tool="ellipse"]');
@@ -68,7 +68,7 @@ await page.locator('.org-card').nth(11).click(); await page.waitForTimeout(200);
 await page.keyboard.press('Delete'); await page.waitForTimeout(1200);
 ok(await page.locator('.org-card').count() === 11, 'Delete로 삭제 → 11페이지');
 await page.screenshot({ path: SHOT + '/i1-organizer.png' });
-await page.click('.organizer .btn.primary:has-text("문서 보기로")');
+await page.click('.organizer .btn.primary:has-text("문서 보기로 전환")');
 ok(await page.locator('.organizer').isHidden(), '문서 보기로 돌아감');
 
 console.log('이미지 → PDF: 보정·OCR 제안');
@@ -103,9 +103,9 @@ ev(async () => { const t = await window.__mods.tools(); t.imagesToPdf(window.__a
 await page.waitForSelector('.modal');
 ok(await page.locator('.modal .suggest').count() === 0, '다음부터는 제안을 묻지 않음');
 await page.click('.modal .btn:has-text("취소")');
-await page.click('.more-btn'); await page.click('.menu-item:has-text("설정")');
+await page.click('.more-btn'); await page.locator('.menu-item').filter({ hasText: /^설정…/ }).click();
 await page.waitForSelector('.modal .settings');
-await page.locator('.modal .set-row').filter({ hasText: '제안 보기' }).locator('input').check();
+await page.locator('.modal .set-row').filter({ hasText: '안내 표시' }).locator('input').check();
 await page.click('.modal .btn.primary');
 ok(await ev(() => JSON.parse(localStorage.getItem('airpdf.prefs')).scanSuggest === true), '설정에서 제안을 다시 켬');
 

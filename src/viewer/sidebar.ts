@@ -45,18 +45,18 @@ export class Sidebar {
       this.body);
     parent.prepend(this.el);
     parent.prepend(this.rail);
-    this.thumbList = h('div', { class: 'thumbs', tabindex: '0', 'aria-label': '페이지 목록. 끌어서 순서 바꾸기, Delete로 삭제, 다른 PDF를 끌어 놓아 삽입' });
+    this.thumbList = h('div', { class: 'thumbs', tabindex: '0', 'aria-label': '페이지 목록. 드래그하여 순서 변경, Delete 키로 삭제, 다른 PDF를 드래그하여 삽입' });
     // 페이지 목록 위: 1열/2열, 페이지 구성 보기
     try { this.cols = localStorage.getItem('airpdf.thumbCols') === '2' ? 2 : 1; } catch { /* */ }
     const colBtn = (n: 1 | 2, title: string) => h('button', { class: 'th-col', type: 'button', title, 'aria-pressed': String(this.cols === n), dataset: { n: String(n) }, onclick: () => this.setCols(n) }, icon(n === 1 ? 'col1' : 'col2'));
     const head = h('div', { class: 'thumbs-head' }, colBtn(1, '한 줄로 보기'), colBtn(2, '두 줄로 보기'), h('span', { class: 'grow' }),
-      h('button', { class: 'th-org', type: 'button', title: '페이지 구성 보기 (Ctrl+Shift+G): 페이지만 크게 늘어놓고 순서·삭제·삽입', onclick: () => this.onOrganize() }, icon('grid'), h('span', {}, '페이지 구성')));
+      h('button', { class: 'th-org', type: 'button', title: '페이지 구성 보기 (Ctrl+Shift+G): 페이지를 크게 표시하여 순서 변경·삭제·삽입', onclick: () => this.onOrganize() }, icon('grid'), h('span', {}, '페이지 구성')));
     this.thumbList.classList.toggle('two', this.cols === 2);
     this.addPanel('thumbs', '페이지', 'thumbs', h('div', { class: 'thumbs-wrap' }, head, this.thumbList));
     this.addPanel('outline', '목차', 'outline', h('div', { class: 'outline' }, h('p', { class: 'empty' }, '목차가 없는 문서입니다.')));
     this.searchHead = h('div', { class: 'search-head' });
     this.searchList = h('div', { class: 'search-list' });
-    this.addPanel('search', '찾기 결과', 'search', h('div', {}, this.searchHead, this.searchList), '찾기');
+    this.addPanel('search', '검색 결과', 'search', h('div', {}, this.searchHead, this.searchList), '찾기');
     // 목차·찾기 결과는 쓸 것이 있을 때만 보인다
     this.setTabVisible('outline', false); this.setTabVisible('search', false);
     this.thumbObs = new IntersectionObserver(es => {
@@ -303,7 +303,7 @@ export class Sidebar {
 
   /* ───────────── 검색 결과 ───────────── */
   searchStart(q: string) {
-    this.searchHead.innerHTML = `<span class="spin sm"></span> “${esc(q)}” 찾는 중…`;
+    this.searchHead.innerHTML = `<span class="spin sm"></span> “${esc(q)}” 검색하는 중…`;
     this.searchList.innerHTML = '';
     this.show('search');
     this.open();
@@ -317,7 +317,7 @@ export class Sidebar {
   }
   searchProgress(q: string, found: number, page: number, total: number, done: boolean) {
     this.searchHead.innerHTML = done
-      ? (found ? `“${esc(q)}” <b>${found}</b>건` : `“${esc(q)}”와 맞는 글자가 없습니다. 스캔 문서라면 편집 → 도구 → 글자 인식(OCR)을 먼저 하세요.`)
+      ? (found ? `“${esc(q)}” <b>${found}</b>건` : `“${esc(q)}”와 일치하는 텍스트가 없습니다. 스캔 문서인 경우 편집 → 도구 → 텍스트 인식(OCR)을 먼저 실행하세요.`)
       : `<span class="spin sm"></span> ${page + 1}/${total}페이지 · ${found}건`;
   }
   markHit(n: number) {

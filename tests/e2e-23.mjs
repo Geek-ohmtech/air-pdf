@@ -116,7 +116,7 @@ await page.mouse.click(...at(90, 260));
 await page.waitForSelector('textarea.ed-text');
 await page.keyboard.type('새로 넣은 글자');
 await page.keyboard.press('Enter');
-fulls += await check('글자 추가');
+fulls += await check('텍스트 추가');
 await page.keyboard.press('Escape');
 await page.click('.rt[data-tool="select"]');
 R = await runs(); r = line('제5조');

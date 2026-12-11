@@ -72,19 +72,19 @@ export class Shortcuts {
         const rows = list.map(a => {
           const keys = keysOf(a), rec = recording === a;
           const changed = JSON.stringify(keys) !== JSON.stringify(a.keys);
-          const chip = h('button', { class: 'key-chip' + (changed ? ' changed' : '') + (rec ? ' rec' : ''), type: 'button', title: '눌러서 바꾸기' },
+          const chip = h('button', { class: 'key-chip' + (changed ? ' changed' : '') + (rec ? ' rec' : ''), type: 'button', title: '클릭하여 변경' },
             ...(rec ? [h('span', {}, '키를 누르세요…')] : keys.length ? keys.map(k => h('kbd', {}, pretty(k))) : [h('span', { class: 'muted' }, '없음')]));
           chip.addEventListener('click', () => { recording = a; render(); });
           return h('div', { class: 'key-row' }, h('span', { class: 'key-label' }, a.label), chip);
         });
         body.append(h('section', { class: 'keys-group' }, h('h3', {}, g), ...rows));
       }
-      if (!body.children.length) body.append(h('p', { class: 'muted' }, '찾는 기능이 없습니다.'));
-      status.textContent = dirty() ? '바꾼 내용이 있습니다 — 저장을 눌러야 반영됩니다' : '';
+      if (!body.children.length) body.append(h('p', { class: 'muted' }, '검색 결과가 없습니다.'));
+      status.textContent = dirty() ? '변경된 내용이 있습니다 — 저장해야 반영됩니다' : '';
     };
-    const search = h('input', { class: 'field keys-search', type: 'search', placeholder: '기능이나 키로 찾기 (예: 회전, Ctrl+S)', 'aria-label': '단축키 찾기' }) as HTMLInputElement;
+    const search = h('input', { class: 'field keys-search', type: 'search', placeholder: '기능 또는 키로 검색 (예: 회전, Ctrl+S)', 'aria-label': '단축키 검색' }) as HTMLInputElement;
     search.addEventListener('input', () => { q = search.value; render(); });
-    const head = h('div', { class: 'keys-head' }, search, h('p', { class: 'hint' }, '키를 누른 뒤 새 키를 누르면 바뀝니다. Esc는 취소, Backspace는 키 삭제. 바꾼 뒤 “저장”을 누르세요.'));
+    const head = h('div', { class: 'keys-head' }, search, h('p', { class: 'hint' }, '항목을 클릭한 후 새 키를 누르면 변경됩니다. Esc는 취소, Backspace는 키 삭제입니다. 변경 후 “저장”을 클릭하세요.'));
     render();
     const onKey = (e: KeyboardEvent) => {
       if (!recording) return;
@@ -94,14 +94,14 @@ export class Shortcuts {
       if (e.key === 'Backspace' || e.key === 'Delete') { draft[a.id] = []; recording = null; render(); return; }
       const c = comboOf(e); if (!c) return;
       const clash = this.actions.find(x => x !== a && keysOf(x).includes(c) && sameScope(x, a));
-      if (clash) { draft[clash.id] = keysOf(clash).filter(k => k !== c); toast(`“${clash.label}”에 있던 ${pretty(c)}를 옮겨 왔습니다.`); }
+      if (clash) { draft[clash.id] = keysOf(clash).filter(k => k !== c); toast(`“${clash.label}”에 지정되어 있던 ${pretty(c)}를 이 기능으로 이동했습니다.`); }
       draft[a.id] = [c];
       recording = null; render();
     };
     document.addEventListener('keydown', onKey, true);
     const r = await dialog({ title: '단축키', cls: 'keys', head, body,
       buttons: [
-        { label: '모두 기본값으로', value: 'reset', left: true, act: () => { draft = {}; recording = null; render(); } },
+        { label: '기본값으로 복원', value: 'reset', left: true, act: () => { draft = {}; recording = null; render(); } },
         { label: '취소', value: 'cancel' }, { label: '저장', value: 'save', primary: true }],
       onOpen: root => { root.querySelector('.modal-actions')!.prepend(status); setTimeout(() => search.focus()); } });
     document.removeEventListener('keydown', onKey, true);

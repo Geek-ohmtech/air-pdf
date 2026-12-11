@@ -78,7 +78,7 @@ export class FontKit {
     hb.hb_set_add(uset, 0x20);
     const sub = hb.hb_subset_or_fail(face, input);
     hb.hb_subset_input_destroy(input);
-    if (!sub) { hb.hb_face_destroy(face); hb.free(fp); throw new Error('부분 글꼴을 만들지 못했습니다'); }
+    if (!sub) { hb.hb_face_destroy(face); hb.free(fp); throw new Error('글꼴 하위 집합을 생성할 수 없습니다'); }
     const rb = hb.hb_face_reference_blob(sub);
     const len = hb.hb_blob_get_length(rb), dp = hb.hb_blob_get_data(rb, 0);
     const out = heap().slice(dp, dp + len);

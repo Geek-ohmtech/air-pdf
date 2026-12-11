@@ -35,12 +35,12 @@ export class Organizer {
       btn('pageAdd', '빈 페이지', ed(e => e.insertBlank(this.insertAt())), '선택한 페이지 뒤에 빈 페이지 삽입'),
       btn('merge', 'PDF 삽입', ed(e => e.mergePdf(undefined, this.insertAt())), '다른 PDF의 페이지를 선택한 페이지 뒤에 삽입'),
       btn('image', '이미지 삽입', ed(e => e.imagePages(undefined, this.insertAt())), '이미지를 새 페이지로 삽입'),
-      btn('scan', '문서 보정', ed(e => e.correctPages()), '사진·스캔 페이지를 반듯하게 펴고 그늘·대비를 바로잡기'),
-      btn('extract', '추출', ed(e => e.extract()), '선택한 페이지만 새 PDF로'),
+      btn('scan', '문서 보정', ed(e => e.correctPages()), '사진·스캔 페이지의 원근·그림자·대비 보정'),
+      btn('extract', '추출', ed(e => e.extract()), '선택한 페이지를 새 PDF로 추출'),
       btn('trash', '삭제', ed(e => e.deletePages()), '선택한 페이지 삭제 (Delete)'),
       h('span', { class: 'org-grow' }),
       h('label', { class: 'org-zoom-wrap' }, icon('thumbs'), zoom),
-      h('button', { class: 'btn sm primary', type: 'button', onclick: () => this.hide() }, '문서 보기로'));
+      h('button', { class: 'btn sm primary', type: 'button', onclick: () => this.hide() }, '문서 보기로 전환'));
     this.el = h('section', { class: 'organizer', hidden: true, 'aria-label': '페이지 구성' }, bar, h('div', { class: 'org-scroll' }, this.grid));
     parent.append(this.el);
     this.obs = new IntersectionObserver(es => { for (const en of es) if (en.isIntersecting) this.paint(en.target as HTMLElement); }, { root: this.el.querySelector('.org-scroll'), rootMargin: '400px 0px' });
@@ -74,7 +74,7 @@ export class Organizer {
     this.obs.disconnect(); this.grid.innerHTML = ''; this.done.clear(); this.anchor = -1;
     const pages = this.app.view.pages;
     pages.forEach((p, i) => {
-      const card = h('div', { class: 'org-card' + (this.sel.has(p.key) ? ' picked' : '') + (i === this.app.view.current ? ' current' : ''), role: 'option', 'aria-selected': String(this.sel.has(p.key)), dataset: { i: String(i), key: String(p.key) }, title: `${i + 1}페이지 · 두 번 누르면 이 페이지 보기` },
+      const card = h('div', { class: 'org-card' + (this.sel.has(p.key) ? ' picked' : '') + (i === this.app.view.current ? ' current' : ''), role: 'option', 'aria-selected': String(this.sel.has(p.key)), dataset: { i: String(i), key: String(p.key) }, title: `${i + 1}페이지 · 더블클릭하면 이 페이지로 이동` },
         h('div', { class: 'org-paper' }, h('canvas', {})),
         h('span', { class: 'org-num' }, String(i + 1)));
       this.grid.append(card); this.obs.observe(card);
@@ -104,7 +104,7 @@ export class Organizer {
   }
   private status() {
     const n = this.app.view.pages.length, k = this.app.view.pages.filter(p => this.sel.has(p.key)).length;
-    this.info.textContent = keyText(k ? `${n}페이지 중 ${k}페이지 선택` : `${n}페이지 · 끌어서 순서 변경, Ctrl·Shift+클릭으로 여러 페이지 선택`);
+    this.info.textContent = keyText(k ? `${n}페이지 중 ${k}페이지 선택` : `${n}페이지 · 드래그하여 순서 변경, Ctrl·Shift+클릭으로 여러 페이지 선택`);
   }
   private paintSel() {
     this.grid.querySelectorAll('.org-card').forEach(c => { const on = this.sel.has(+(c as HTMLElement).dataset.key!); c.classList.toggle('picked', on); c.setAttribute('aria-selected', String(on)); });
@@ -236,7 +236,7 @@ export class Organizer {
       const files = [...e.dataTransfer!.files];
       if (!files.length) return;
       this.app.sidebar.onDropFiles(files, at);
-      toast(`${at + 1}번째 자리에 넣는 중…`, 1500);
+      toast(`${at + 1}번째 위치에 삽입하는 중…`, 1500);
     });
   }
 }

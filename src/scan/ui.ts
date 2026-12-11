@@ -6,10 +6,10 @@ export interface ScanSource { name: string; canvas: HTMLCanvasElement }
 interface Item extends ScanSource { quad: Quad; mode: Mode; turn: number; deskew: boolean; clean: boolean; mark: boolean; oriented?: boolean; small?: HTMLCanvasElement }
 
 const MODES: [Mode, string, string][] = [
-  ['color', '선명한 컬러', '종이를 하얗게, 그늘을 지우고 색은 살립니다'],
-  ['gray', '회색조', '흑백 인쇄물·서류에 알맞습니다'],
-  ['bw', '흑백 문서', '글자만 또렷하게 (용량이 가장 작음)'],
-  ['none', '원본 색', '색은 그대로 두고 모양만 바로잡습니다'],
+  ['color', '선명한 컬러', '용지 배경을 흰색으로, 그림자를 제거하고 색상은 유지합니다'],
+  ['gray', '회색조', '흑백 인쇄물·서류에 적합합니다'],
+  ['bw', '흑백 문서', '텍스트만 선명하게 (파일 크기 최소)'],
+  ['none', '원본 색', '색상은 유지하고 형태만 보정합니다'],
 ];
 
 /** 보정 화면을 띄우고, 적용하면 보정한 그림들을 돌려준다 (취소하면 null) */
@@ -62,10 +62,10 @@ export async function scanDialog(srcs: ScanSource[], o: { title?: string; ok?: s
     });
     svg.addEventListener('pointerup', () => { pt = null; });
     wrap.append(img, svg);
-    before.append(h('div', { class: 'scan-cap' }, '원본 · 모서리 점을 끌어 종이 테두리에 맞추세요'), wrap,
+    before.append(h('div', { class: 'scan-cap' }, '원본 · 모서리 핸들을 드래그하여 용지 테두리에 맞추세요'), wrap,
       h('div', { class: 'scan-tools' },
-        h('button', { class: 'btn sm', type: 'button', onclick: () => { x.quad = detectQuad(x.canvas); drawBefore(); schedule(); } }, icon('scan'), '자동으로 찾기'),
-        h('button', { class: 'btn sm', type: 'button', onclick: () => { const W = x.canvas.width, H = x.canvas.height; x.quad = [{ x: 0, y: 0 }, { x: W, y: 0 }, { x: W, y: H }, { x: 0, y: H }]; drawBefore(); schedule(); } }, '그림 전체'),
+        h('button', { class: 'btn sm', type: 'button', onclick: () => { x.quad = detectQuad(x.canvas); drawBefore(); schedule(); } }, icon('scan'), '자동 감지'),
+        h('button', { class: 'btn sm', type: 'button', onclick: () => { const W = x.canvas.width, H = x.canvas.height; x.quad = [{ x: 0, y: 0 }, { x: W, y: 0 }, { x: W, y: H }, { x: 0, y: H }]; drawBefore(); schedule(); } }, '이미지 전체'),
         h('button', { class: 'btn sm', type: 'button', title: '왼쪽으로 90° 회전', onclick: () => { x.turn = (x.turn + 270) % 360; schedule(); } }, icon('rotL')),
         h('button', { class: 'btn sm', type: 'button', title: '오른쪽으로 90° 회전', onclick: () => { x.turn = (x.turn + 90) % 360; schedule(); } }, icon('rotR'))));
   };
@@ -103,7 +103,7 @@ export async function scanDialog(srcs: ScanSource[], o: { title?: string; ok?: s
       const flat = process(sm, { quad: x.quad.map(p => ({ x: p.x * k, y: p.y * k })) as Quad, mode: 'none', mark: false });
       const deg = await detectOrientation(flat);
       if (deg) { x.turn = deg; if (x === it()) schedule(); }
-      if (x === it()) orientNote.textContent = deg ? `${deg}° 돌려 세웠습니다` : '';
+      if (x === it()) orientNote.textContent = deg ? `${deg}° 회전하여 방향을 보정했습니다` : '';
     } catch { if (x === it()) orientNote.textContent = ''; }
   };
   orient.addEventListener('change', () => { if (orient.checked) for (const y of sameForAll ? items : [it()]) { y.oriented = false; } if (orient.checked) autoOrient(it()); else orientNote.textContent = ''; });
@@ -117,11 +117,11 @@ export async function scanDialog(srcs: ScanSource[], o: { title?: string; ok?: s
     h('button', { class: 'btn sm', type: 'button', onclick: () => go(cur - 1) }, '‹ 이전'), counter, h('button', { class: 'btn sm', type: 'button', onclick: () => go(cur + 1) }, '다음 ›')) : counter;
   const body = h('div', { class: 'scan-body' }, stage,
     h('div', { class: 'scan-opts' }, h('span', { class: 'prop-lbl' }, '보정 방식'), modeRow,
-      h('label', { class: 'chk' }, deskew, ' 기울기 바로잡기'),
-      h('label', { class: 'chk', title: '옆으로 눕거나 거꾸로 된 페이지를 글자를 읽어 보고 바로 세웁니다' }, orient, ' 방향 자동 바로잡기'), orientNote,
-      h('label', { class: 'chk', title: '옅은 회색·분홍 바탕무늬(워터마크)를 흰 바탕으로 지우고 글자를 진하게' }, clean, ' 흐린 무늬 지우기'),
-      h('label', { class: 'chk', title: '아래쪽 구석의 "CamScanner로 스캔하기" 같은 스캔 앱 표시를 지웁니다' }, mark, ' 스캔 앱 표시 지우기'),
-      items.length > 1 ? h('label', { class: 'chk' }, all, ' 모든 이미지에 같은 보정') : null),
+      h('label', { class: 'chk' }, deskew, ' 기울기 보정'),
+      h('label', { class: 'chk', title: '텍스트를 분석하여 회전되거나 뒤집힌 페이지의 방향을 보정합니다' }, orient, ' 방향 자동 보정'), orientNote,
+      h('label', { class: 'chk', title: '옅은 회색·분홍색 배경 무늬(워터마크)를 제거하고 텍스트를 선명하게 처리' }, clean, ' 워터마크 제거'),
+      h('label', { class: 'chk', title: '하단 모서리의 "CamScanner로 스캔하기"와 같은 스캔 앱 로고를 제거합니다' }, mark, ' 스캔 앱 로고 제거'),
+      items.length > 1 ? h('label', { class: 'chk' }, all, ' 모든 이미지에 동일한 보정 적용') : null),
     strip);
   go(0);
   const r = await dialog({ title: o.title || '문서 보정', cls: 'scan', head: nav, body, buttons: [{ label: '취소', value: false }, { label: o.ok || '보정 적용', value: true, primary: true }] });

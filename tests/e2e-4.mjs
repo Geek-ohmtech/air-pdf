@@ -58,7 +58,7 @@ await page.click('.modal .btn:has-text("취소")');
 const back = await ev(() => document.documentElement.getAttribute('data-accent'));
 ok(green === '#1d7a4c' && back === 'air', `강조색 미리 보기 ${green}, 취소하면 되돌림 (${back})`);
 await page.click('.more-btn'); await page.click('.menu-item:has-text("테마")');
-await page.click('.modal .theme-opt:has-text("어둡게")'); await page.click('.modal .theme-opt:has-text("보라")'); await page.click('.modal .btn.primary');
+await page.click('.modal .theme-opt:has-text("어두운 테마")'); await page.click('.modal .theme-opt:has-text("보라")'); await page.click('.modal .btn.primary');
 ok(await ev(() => JSON.parse(localStorage.getItem('airpdf.prefs')).accent === 'purple' && document.documentElement.dataset.theme === 'dark'), '테마 저장 (어둡게 + 보라)');
 await page.screenshot({ path: SHOT + '/h1-theme.png' });
 await page.click('.more-btn'); await page.click('.menu-item:has-text("테마")');

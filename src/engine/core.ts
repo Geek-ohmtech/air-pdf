@@ -24,7 +24,7 @@ export const ANNOT = {
   POPUP: 16, FILEATTACHMENT: 17, WIDGET: 20, REDACT: 28,
 } as const;
 const ANNOT_NAMES: Record<number, string> = {
-  1: '메모', 3: '글상자', 4: '선', 5: '사각형', 6: '원', 7: '다각형', 8: '꺾은선', 9: '형광펜', 10: '밑줄',
+  1: '메모', 3: '텍스트 상자', 4: '선', 5: '사각형', 6: '원', 7: '다각형', 8: '꺾은선', 9: '형광펜', 10: '밑줄',
   11: '물결 밑줄', 12: '취소선', 13: '스탬프', 14: '삽입 기호', 15: '펜', 17: '첨부 파일', 28: '삭제 표시',
 };
 
@@ -173,7 +173,7 @@ export class PdfEngine {
     if (pc) { pc.used = performance.now(); return pc; }
     const index = d.keys.indexOf(key);
     const page = this.P.FPDF_LoadPage(d.doc, index);
-    if (!page) throw new Error(`${index + 1}페이지를 읽지 못했습니다`);
+    if (!page) throw new Error(`${index + 1}페이지를 읽을 수 없습니다`);
     pc = { key, page, text: 0, dirty: false, used: performance.now(), ...this.geometry(page) };
     if (d.form) { this.P.FORM_OnAfterLoadPage(page, d.form.handle); pc.form = d.form.handle; }
     d.pages.set(key, pc);
@@ -203,7 +203,7 @@ export class PdfEngine {
     if (!objs.length) return;
     const own = new Set<number>();
     this.walk(pc, o => { own.add(o); }, false);
-    if (objs.some(o => !own.has(o))) throw new Error('선택한 내용이 바뀌었습니다. 다시 선택해 주세요');
+    if (objs.some(o => !own.has(o))) throw new Error('선택한 내용이 변경되었습니다. 다시 선택하세요');
   }
   private closePage(pc: PageCtx) {
     if (pc.text) this.P.FPDFText_ClosePage(pc.text);
@@ -592,7 +592,7 @@ export class PdfEngine {
   addAnnot(docId: number, key: number, spec: AnnotSpec): number {
     const d = this.D(docId); const pc = this.pageByKey(d, key);
     const a = this.P.EPDFPage_CreateAnnot(pc.page, spec.subtype);
-    if (!a) throw new Error('주석을 만들지 못했습니다');
+    if (!a) throw new Error('주석을 생성할 수 없습니다');
     const [R, G, B] = fromHex(spec.color || '#ffd400');
     const rp = this.malloc(32);
     let bounds: number[] | null = null;
@@ -692,7 +692,7 @@ export class PdfEngine {
     this.P.FPDFPage_Delete(d.doc, index);
     const ip = this.malloc(4); this.M.HEAP32[ip >> 2] = 0;
     const ok = this.P.FPDF_ImportPagesByIndex(d.doc, tmp, ip, 1, index); this.free(ip);
-    if (!ok) throw new Error('페이지를 되돌리지 못했습니다');
+    if (!ok) throw new Error('페이지를 복원할 수 없습니다');
     d.gen.set(key, this.gen(d, key) + 1); // 옛 객체 번호는 무효
     this.pageByKey(d, key).dirty = true;
     return true;
@@ -1124,7 +1124,7 @@ export class PdfEngine {
     const p = this.put(sub);
     const f = this.P.FPDFText_LoadFont(d.doc, p, sub.length, FONT_TRUETYPE, true);
     this.free(p);
-    if (!f) throw new Error('글꼴을 문서에 넣지 못했습니다');
+    if (!f) throw new Error('글꼴을 문서에 포함할 수 없습니다');
     return f;
   }
 
@@ -1490,7 +1490,7 @@ export class PdfEngine {
     const p = this.put(spec.bytes);
     const ok = spec.kind === 'jpg' ? this.P.EPDFImageObj_SetJpeg(pc.page, 0, o, p, spec.bytes.length) : this.P.EPDFImageObj_SetPng(pc.page, 0, o, p, spec.bytes.length);
     this.free(p);
-    if (!ok) { this.P.FPDFPageObj_Destroy(o); throw new Error('이미지를 넣지 못했습니다'); }
+    if (!ok) { this.P.FPDFPageObj_Destroy(o); throw new Error('이미지를 삽입할 수 없습니다'); }
     const bl = this.toPage(pc, spec.x, spec.y + spec.h), br = this.toPage(pc, spec.x + spec.w, spec.y + spec.h), tl = this.toPage(pc, spec.x, spec.y);
     this.setMatrix(o, ([br[0] - bl[0], br[1] - bl[1], tl[0] - bl[0], tl[1] - bl[1], bl[0], bl[1]]));
     this.P.FPDFPage_InsertObject(pc.page, o);
@@ -1749,7 +1749,7 @@ export class PdfEngine {
   setCorners(docId: number, key: number, objs: number[], rect: Rect, radii: number[]): ObjChange {
     const d = this.D(docId); const pc = this.pageByKey(d, key); this.assertOwned(pc, objs);
     const o = objs[0]; const m = this.metaOf(o);
-    if (!m || m.t !== 'shape' || m.kind !== 'rect') throw new Error('둥글기를 줄 수 없는 도형입니다');
+    if (!m || m.t !== 'shape' || m.kind !== 'rect') throw new Error('모서리를 둥글게 처리할 수 없는 도형입니다');
     const lim = Math.min(rect.w, rect.h) / 2;
     const r = radii.map(v => Math.max(0, Math.min(v || 0, lim)));
     const nm = { ...m, r };
@@ -2004,7 +2004,7 @@ export class PdfEngine {
     const d = this.D(docId);
     const ip = this.malloc(4); this.M.HEAP32[ip >> 2] = 0;
     const okImp = this.P.FPDF_ImportPagesByIndex(d.doc, tmp, ip, 1, at); this.free(ip);
-    if (!okImp) throw new Error('페이지를 되살리지 못했습니다');
+    if (!okImp) throw new Error('페이지를 복원할 수 없습니다');
     this.P.FPDF_CloseDocument(tmp); // 다시 지우면 새 임시 문서를 만든다
     d.keys.splice(at, 0, key);
     d.gen.set(key, this.gen(d, key) + 1);
@@ -2072,7 +2072,7 @@ export class PdfEngine {
     const p = this.put(spec.bytes);
     const ok = spec.kind === 'jpg' ? this.P.EPDFImageObj_SetJpeg(page, 0, o, p, spec.bytes.length) : this.P.EPDFImageObj_SetPng(page, 0, o, p, spec.bytes.length);
     this.free(p);
-    if (!ok) { this.P.FPDFPageObj_Destroy(o); this.P.FPDF_ClosePage(page); this.P.FPDFPage_Delete(d.doc, at); throw new Error('이미지를 읽지 못했습니다'); }
+    if (!ok) { this.P.FPDFPageObj_Destroy(o); this.P.FPDF_ClosePage(page); this.P.FPDFPage_Delete(d.doc, at); throw new Error('이미지를 읽을 수 없습니다'); }
     this.setMatrix(o, [iw, 0, 0, ih, (pw - iw) / 2, (ph - ih) / 2]);
     this.P.FPDFPage_InsertObject(page, o);
     this.P.FPDFPage_GenerateContent(page);
@@ -2092,7 +2092,7 @@ export class PdfEngine {
   async compressCopy(docId: number, opts: { dpi: number; quality: number }, encode: (rgba: Uint8ClampedArray, w: number, h: number, ow: number, oh: number, q: number) => Promise<Uint8Array>, progress?: (done: number, total: number) => void) {
     const src = this.D(docId);
     const bytes = this.save(docId);
-    const r = this.open(bytes, src.password); if (!r.docId) throw new Error('사본을 만들지 못했습니다');
+    const r = this.open(bytes, src.password); if (!r.docId) throw new Error('사본을 생성할 수 없습니다');
     const id = r.docId, d = this.D(id);
     try {
       const sp = this.malloc(8);

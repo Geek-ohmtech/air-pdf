@@ -57,7 +57,7 @@ export interface Platform {
 }
 export type FileKind = 'pdf' | 'png' | 'jpg' | 'zip';
 export const KINDS: Record<FileKind, { mime: string; ext: string[]; label: string }> = {
-  pdf: { mime: 'application/pdf', ext: ['pdf'], label: 'PDF 문서' }, png: { mime: 'image/png', ext: ['png'], label: 'PNG 그림' },
-  jpg: { mime: 'image/jpeg', ext: ['jpg', 'jpeg'], label: 'JPEG 그림' }, zip: { mime: 'application/zip', ext: ['zip'], label: 'ZIP 압축 파일' },
+  pdf: { mime: 'application/pdf', ext: ['pdf'], label: 'PDF 문서' }, png: { mime: 'image/png', ext: ['png'], label: 'PNG 이미지' },
+  jpg: { mime: 'image/jpeg', ext: ['jpg', 'jpeg'], label: 'JPEG 이미지' }, zip: { mime: 'application/zip', ext: ['zip'], label: 'ZIP 압축 파일' },
 };
 export const baseName = (p: string) => p.split(/[\\/]/).pop() || p;
