@@ -1,21 +1,21 @@
 {
-  "version": "0.9.17",
+  "version": "0.9.18",
   "files": {
     "windows": {
       "url": "https://raw.githubusercontent.com/Geek-ohmtech/air-pdf/main/release/AirPDF-setup.exe",
-      "size": 16481698
+      "size": 16483187
     },
     "mac": {
-      "url": "https://github.com/Geek-ohmtech/air-pdf/releases/download/v0.9.17/AirPDF-mac.dmg",
-      "size": 35196681
+      "url": "https://github.com/Geek-ohmtech/air-pdf/releases/download/v0.9.18/AirPDF-mac.dmg",
+      "size": 35207776
     },
     "appimage": {
-      "url": "https://github.com/Geek-ohmtech/air-pdf/releases/download/v0.9.17/AirPDF-linux.AppImage",
-      "size": 95783416
+      "url": "https://github.com/Geek-ohmtech/air-pdf/releases/download/v0.9.18/AirPDF-linux.AppImage",
+      "size": 95787512
     },
     "deb": {
-      "url": "https://github.com/Geek-ohmtech/air-pdf/releases/download/v0.9.17/AirPDF-linux.deb",
-      "size": 17266596
+      "url": "https://github.com/Geek-ohmtech/air-pdf/releases/download/v0.9.18/AirPDF-linux.deb",
+      "size": 17267190
     }
   }
 }
