@@ -196,6 +196,7 @@ kbd { font: 11px var(--mono); padding: 1px 5px; border: 1px solid var(--line); b
 .pg-forms { position: absolute; inset: 0; pointer-events: none; }
 .fld { position: absolute; pointer-events: auto; cursor: text; border-radius: 2px; }
 .fld:hover { outline: 1.5px solid var(--accent); background: rgba(47, 84, 214, .06); }
+.fld:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .fld-checkbox, .fld-radio, .fld-combo, .fld-list { cursor: pointer; }
 .fld.ro { cursor: not-allowed; }
 .fld.ro:hover { outline-color: var(--muted); background: none; }

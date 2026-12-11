@@ -4,6 +4,7 @@ import { FormLayer } from './viewer/forms.ts';
 import { Shortcuts } from './shortcuts.ts';
 import type { Batch, BatchMode, OpenedFile, Platform, RecentItem, SavedTarget, UpdateInfo } from './platform/types.ts';
 import { baseName } from './platform/types.ts';
+import { parsePageList, rangeSyntaxOk } from './ranges.ts';
 import { DocView } from './viewer/docview.ts';
 import { Sidebar } from './viewer/sidebar.ts';
 import { Organizer } from './viewer/organizer.ts';
@@ -42,7 +43,7 @@ export class App {
   private statusInfo!: HTMLElement; chrome!: HTMLElement;
   private pageInput!: HTMLInputElement; private pageCount!: HTMLElement; private zoomBtn!: HTMLButtonElement;
   private searchInput!: HTMLInputElement; private saveBtn!: HTMLButtonElement; private modeBtns!: HTMLElement;
-  private hits: SearchHit[] = []; private hitByPage = new Map<number, SearchHit[]>(); private hitIdx = -1; private lastQuery = '';
+  private hits: SearchHit[] = []; private hitByPage = new Map<number, SearchHit[]>(); private hitIdx = -1; private lastQuery = ''; private searchSeq = 0;
   private searchOpts = { matchCase: false, wholeWord: false };
   prefs: { theme: string; spread: boolean; night: boolean; sidebar: boolean; author: string; shortcuts?: Record<string, string[]>; autoUpdate?: boolean; accent?: string; scanSuggest?: boolean; scanDefault?: { correct: boolean; ocr: boolean }; recent?: { on: boolean; days: number; max: number }; printerAsked?: boolean; print?: { fit: 'fit' | 'actual'; color: 'color' | 'gray' | 'bw'; quality: 'std' | 'high' }; themeIntroVersion?: string; lastVersion?: string; nameRule?: { pattern: string; pad: boolean; start: number } } = { theme: 'system', spread: false, night: false, sidebar: true, author: '' };
 
@@ -110,6 +111,7 @@ export class App {
     platform.onExternalOpen(b => this.handleBatch(b));
     platform.tabs?.onIncoming(id => this.adoptTransfer(id));
     platform.onCloseRequest(async () => {
+      if (this.doc) await this.commitEdits();
       const dirty = this.tabs.filter(t => t.dirty);
       if (!dirty.length) return true;
       const r = await this.askUnsaved(dirty);
@@ -483,9 +485,9 @@ export class App {
     const sb = (ic: Parameters<typeof icon>[0], title: string, fn: () => void) => h('button', { class: 'sb', type: 'button', title, 'aria-label': title, onclick: fn }, icon(ic));
     return h('div', { class: 'st-ctl needs-doc' },
       h('div', { class: 'sb-group' },
-        sb('prev', '이전 페이지 (PageUp)', () => this.goto(this.view.current - 1)),
+        sb('prev', '이전 페이지 (PageUp)', () => this.pageStep(-1)),
         h('label', { class: 'page-box' }, this.pageInput, this.pageCount),
-        sb('next', '다음 페이지 (PageDown)', () => this.goto(this.view.current + 1))),
+        sb('next', '다음 페이지 (PageDown)', () => this.pageStep(1))),
       h('span', { class: 'sb-sep' }),
       h('div', { class: 'sb-group' },
         sb('minus', '축소 (Ctrl+-)', () => this.zoomStep(-1)),
@@ -652,13 +654,20 @@ export class App {
     this.updateTitle(); this.updateStatus(); this.onPage(this.view.current);
     this.view.el.focus();
   }
-  private async stash(tab: DocState) {
+  /** 열려 있는 텍스트 편집·입력란 값을 확정한다 (저장·탭 전환·닫기 전에) */
+  private async commitEdits() {
     await this.editor?.commitPending();
+    await this.forms.flush();
+  }
+  private async stash(tab: DocState) {
+    await this.commitEdits();
     tab.view = { zoom: this.view.zoom, fit: this.view.fit, top: this.view.el.scrollTop, left: this.view.el.scrollLeft, current: this.view.current };
     if (this.editor) tab.editorState = this.editor.saveState();
   }
   async closeTab(tab: DocState | null = this.doc, ask = true) {
     if (!tab) return;
+    // 입력 중이던 내용을 먼저 확정해야 ‘저장하지 않은 변경사항’ 확인과 저장에 들어간다
+    if (tab === this.doc) await this.commitEdits();
     if (tab.dirty && ask) {
       const r = await this.askUnsaved([tab]);
       if (r === 'cancel') return;
@@ -671,7 +680,6 @@ export class App {
     this.editor?.disposeState(tab.editorState);
     this.engine.call('close', [tab.id]);
     if (tab === this.doc) {
-      await this.editor?.commitPending();
       this.doc = null;
       const next = this.tabs[i] || this.tabs[i - 1];
       if (next) await this.activate(next);
@@ -685,7 +693,7 @@ export class App {
         this.updateTitle(); this.updateStatus();
       }
     }
-    this.renderTabs();
+    this.renderTabs(); this.updateTitle();
   }
   async closeDoc() { await this.closeTab(); }
   cycleTab(dir: number) {
@@ -762,7 +770,7 @@ export class App {
   /** 탭을 다른 창(label)으로, 또는 새 창(label 없음)으로 옮긴다. 편집 내용과 저장 안 함 표시도 함께 */
   private async moveTabTo(t: DocState, label: string | null, sx = 0, sy = 0) {
     const T = this.platform.tabs!;
-    if (t === this.doc) await this.editor?.commitPending();
+    if (t === this.doc) await this.commitEdits();
     const bytes = await this.engine.call<Uint8Array>('save', [t.id]);
     const meta = { name: t.name, path: t.target?.path || null, dirty: t.dirty, page: t === this.doc ? this.view.current : t.view?.current || 0 };
     const id = await T.put(meta, bytes);
@@ -795,8 +803,8 @@ export class App {
   async save(as: boolean) { const d = this.doc; if (d) await this.saveTab(d, as); }
   /** 탭 하나 저장 (지금 보고 있지 않은 탭도). 저장했으면 true */
   async saveTab(d: DocState, as: boolean): Promise<boolean> {
+    if (d === this.doc) await this.commitEdits();
     if (!as && !d.dirty && d.target) { toast('변경된 내용이 없습니다.'); return true; }
-    if (d === this.doc) await this.editor?.commitPending();
     const b = busy('저장하는 중…');
     try {
       const bytes = await this.engine.call<Uint8Array>('save', [d.id]);
@@ -894,6 +902,14 @@ export class App {
     if (isNaN(i)) { this.onPage(this.view.current); return; }
     this.view.scrollToPage(Math.max(0, Math.min(n - 1, i)));
   }
+  /** 다음/이전 페이지. 두 페이지 보기에서는 한 줄(두 페이지)씩 넘긴다 */
+  pageStep(dir: number) {
+    const c = this.view.current;
+    if (!this.view.spread) { this.goto(c + dir); return; }
+    const n = this.doc?.info.pageCount ?? 0, base = c - (c % 2), t = base + 2 * dir;
+    if (t < 0 || t >= n) { if (dir < 0 && base > 0) this.goto(0); return; }
+    this.goto(t);
+  }
   private onPage(i: number) {
     this.pageInput.value = this.doc ? String(i + 1) : '–';
     this.pageCount.textContent = '/ ' + (this.doc?.info.pageCount ?? '–');
@@ -930,6 +946,8 @@ export class App {
   /* ───────────── 찾기 ───────────── */
   async search(q: string) {
     if (!this.doc) return;
+    // 같은 검색어로 다시 찾을 때(옵션 변경 등) 이전 검색의 결과가 섞이지 않게 회차로 구분한다
+    const seq = ++this.searchSeq, live = () => this.searchSeq === seq;
     this.lastQuery = q; this.hits = []; this.hitByPage = new Map(); this.hitIdx = -1;
     this.engine.call('cancelSearch');
     this.sidebar.searchStart(q);
@@ -937,7 +955,7 @@ export class App {
     const docId = this.doc.id;
     const res = await this.engine.call<{ cancelled: boolean; found: number }>('search', [docId, q, this.searchOpts], {
       progress: ({ hits, page, total }: { hits: SearchHit[]; page: number; total: number }) => {
-        if (this.lastQuery !== q) return;
+        if (!live()) return;
         if (hits.length) {
           this.sidebar.searchAdd(hits, this.hits.length);
           this.hits.push(...hits); this.hitByPage.set(page, hits);
@@ -950,7 +968,7 @@ export class App {
         this.sidebar.searchProgress(q, this.hits.length, page, total, false);
       },
     });
-    if (this.lastQuery === q && !res.cancelled) {
+    if (live() && !res.cancelled) {
       this.sidebar.searchProgress(q, this.hits.length, 0, 0, true);
       if (!this.hits.length) toast(`“${q}”에 대한 검색 결과가 없습니다.`);
     }
@@ -967,15 +985,17 @@ export class App {
   /** 편집으로 문서가 바뀌면 찾기 결과 위치가 틀려지므로 지운다 */
   staleSearch() {
     if (!this.lastQuery && !this.hits.length) return;
-    const q = this.lastQuery;
+    const q = this.lastQuery, onSearch = this.sidebar.tab === 'search';
     this.clearSearch();
     this.sidebar.setTabVisible('search', true);
+    if (onSearch) this.sidebar.show('search'); // 결과를 보고 있었다면 안내가 보이도록 검색 탭에 머문다
     this.sidebar.searchProgress(q, 0, 0, 0, true);
     (this.sidebar.panels.get('search')!.querySelector('.search-head') as HTMLElement).textContent = `문서가 변경되어 “${q}” 검색 결과를 초기화했습니다. 검색란에서 Enter 키를 누르면 다시 검색합니다.`;
     (this.sidebar.panels.get('search')!.querySelector('.search-list') as HTMLElement).innerHTML = '';
   }
   clearSearch() {
     this.engine.call('cancelSearch').catch(() => {});
+    this.searchSeq++;
     this.lastQuery = ''; this.hits = []; this.hitByPage = new Map(); this.hitIdx = -1;
     this.view.setHits(this.hitByPage, null);
     this.sidebar.setTabVisible('search', false);
@@ -1088,7 +1108,7 @@ export class App {
     if (o.range === 'cur') pages = [this.view.current];
     else if (o.range === 'some') {
       pages = parseRange(o.text, n);
-      if (!pages.length) { toast('인쇄할 페이지를 “1-3, 5” 형식으로 입력하세요.'); return; }
+      if (!pages.length) { toast(rangeSyntaxOk(o.text) ? `지정한 페이지가 문서에 없습니다 (전체 ${n}페이지).` : '인쇄할 페이지를 “1-3, 5” 형식으로 입력하세요.'); return; }
     } else pages = Array.from({ length: n }, (_, i) => i);
     this.prefs.print = { fit: o.fit, color: o.color, quality: o.quality }; this.savePrefs();
     if (pages.length > 60 && !(await confirmBox('인쇄', `${pages.length}페이지를 인쇄용으로 준비합니다. 다소 시간이 걸릴 수 있습니다.`, '계속'))) return;
@@ -1170,14 +1190,14 @@ export class App {
       { id: 'spread', group: '보기', label: '두 페이지 보기', keys: ['Ctrl+3'], run: () => { this.prefs.spread = !this.prefs.spread; this.savePrefs(); this.view.setSpread(this.prefs.spread); }, when: doc },
       { id: 'night', group: '보기', label: '야간 모드', keys: ['Ctrl+Shift+Y'], run: () => { this.prefs.night = !this.prefs.night; this.savePrefs(); this.view.setNight(this.prefs.night); } },
       { id: 'keys', group: '보기', label: '단축키 확인·변경', keys: ['F1', '?'], run: () => this.showShortcuts() },
-      { id: 'nextPage', group: '이동', label: '다음 페이지', keys: ['PageDown'], run: () => this.goto(this.view.current + 1), when: doc },
-      { id: 'prevPage', group: '이동', label: '이전 페이지', keys: ['PageUp'], run: () => this.goto(this.view.current - 1), when: doc },
-      { id: 'nextPageArrow', group: '이동', label: '다음 페이지 (→, 선택 항목이 없을 때)', keys: ['ArrowRight'], run: () => this.goto(this.view.current + 1), when: noHScroll },
-      { id: 'prevPageArrow', group: '이동', label: '이전 페이지 (←, 선택 항목이 없을 때)', keys: ['ArrowLeft'], run: () => this.goto(this.view.current - 1), when: noHScroll },
-      { id: 'nextPageN', group: '이동', label: '다음 페이지 (보기 모드)', keys: ['N'], run: () => this.goto(this.view.current + 1), when: () => doc() && this.mode === 'view' },
-      { id: 'prevPageP', group: '이동', label: '이전 페이지 (보기 모드)', keys: ['P'], run: () => this.goto(this.view.current - 1), when: () => doc() && this.mode === 'view' },
-      { id: 'nextPage2', group: '이동', label: '다음 페이지 (편집 모드에서도)', keys: ['Alt+ArrowDown'], run: () => this.goto(this.view.current + 1), when: doc },
-      { id: 'prevPage2', group: '이동', label: '이전 페이지 (편집 모드에서도)', keys: ['Alt+ArrowUp'], run: () => this.goto(this.view.current - 1), when: doc },
+      { id: 'nextPage', group: '이동', label: '다음 페이지', keys: ['PageDown'], run: () => this.pageStep(1), when: doc },
+      { id: 'prevPage', group: '이동', label: '이전 페이지', keys: ['PageUp'], run: () => this.pageStep(-1), when: doc },
+      { id: 'nextPageArrow', group: '이동', label: '다음 페이지 (→, 선택 항목이 없을 때)', keys: ['ArrowRight'], run: () => this.pageStep(1), when: noHScroll },
+      { id: 'prevPageArrow', group: '이동', label: '이전 페이지 (←, 선택 항목이 없을 때)', keys: ['ArrowLeft'], run: () => this.pageStep(-1), when: noHScroll },
+      { id: 'nextPageN', group: '이동', label: '다음 페이지 (보기 모드)', keys: ['N'], run: () => this.pageStep(1), when: () => doc() && this.mode === 'view' },
+      { id: 'prevPageP', group: '이동', label: '이전 페이지 (보기 모드)', keys: ['P'], run: () => this.pageStep(-1), when: () => doc() && this.mode === 'view' },
+      { id: 'nextPage2', group: '이동', label: '다음 페이지 (편집 모드에서도)', keys: ['Alt+ArrowDown'], run: () => this.pageStep(1), when: doc },
+      { id: 'prevPage2', group: '이동', label: '이전 페이지 (편집 모드에서도)', keys: ['Alt+ArrowUp'], run: () => this.pageStep(-1), when: doc },
       { id: 'first', group: '이동', label: '첫 페이지', keys: ['Home', 'Ctrl+Home'], run: () => this.goto(0), when: doc },
       { id: 'last', group: '이동', label: '마지막 페이지', keys: ['End', 'Ctrl+End'], run: () => this.goto(this.doc!.info.pageCount - 1), when: doc },
       { id: 'goto', group: '이동', label: '페이지 번호로 이동', keys: ['Ctrl+G'], run: () => this.pageInput.focus(), when: doc, allowTyping: true },
@@ -1271,15 +1291,7 @@ export class App {
 export { esc, $ };
 
 /** "1-3, 5, 8-" → 0부터 센 페이지 번호 (중복·범위 밖 빼고, 순서대로) */
-export function parseRange(text: string, n: number): number[] {
-  const out = new Set<number>();
-  for (const part of text.split(/[,，\s]+/).filter(Boolean)) {
-    const m = part.match(/^(\d*)\s*[-~]\s*(\d*)$/);
-    if (m) { const a = m[1] ? +m[1] : 1, b = m[2] ? +m[2] : n; for (let i = Math.max(1, Math.min(a, b)); i <= Math.min(n, Math.max(a, b)); i++) out.add(i - 1); }
-    else if (/^\d+$/.test(part) && +part >= 1 && +part <= n) out.add(+part - 1);
-  }
-  return [...out].sort((a, b) => a - b);
-}
+export const parseRange = parsePageList;
 function toGray(c: HTMLCanvasElement) {
   const g = c.getContext('2d', { willReadFrequently: true })!, im = g.getImageData(0, 0, c.width, c.height), d = im.data;
   for (let j = 0; j < d.length; j += 4) d[j] = d[j + 1] = d[j + 2] = d[j] * 0.299 + d[j + 1] * 0.587 + d[j + 2] * 0.114;

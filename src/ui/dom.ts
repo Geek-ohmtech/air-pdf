@@ -162,6 +162,8 @@ export function busy(msg: string) {
   };
 }
 
+/** 열려 있는 대화상자들. 키 입력은 가장 위의 대화상자만 처리한다 */
+const dialogStack: HTMLElement[] = [];
 /** 모달 대화상자. 버튼을 누르면 값과 함께 닫힌다 */
 export function dialog<T = any>(opts: { title: string; body?: Node | string; head?: Node; buttons: { label: string; value: T; primary?: boolean; danger?: boolean; left?: boolean; act?: () => void }[]; onOpen?: (root: HTMLElement) => void; collect?: (root: HTMLElement) => any; wide?: boolean; cls?: string }): Promise<{ value: T; data?: any } | null> {
   return new Promise(res => {
@@ -172,10 +174,19 @@ export function dialog<T = any>(opts: { title: string; body?: Node | string; hea
       h('div', { class: 'modal-body' }, typeof opts.body === 'string' ? h('p', {}, opts.body) : opts.body || null),
       h('div', { class: 'modal-actions' }, ...opts.buttons.map(b => h('button', { class: 'btn' + (b.primary ? ' primary' : '') + (b.danger ? ' danger' : '') + (b.left ? ' left' : ''), type: 'button', dataset: { i: String(opts.buttons.indexOf(b)) } }, b.label))));
     const back = h('div', { class: 'modal-back' }, card);
-    const close = (v: { value: T; data?: any } | null) => { back.remove(); document.removeEventListener('keydown', key, true); prevFocus?.focus?.(); res(v); };
+    let closed = false;
+    const close = (v: { value: T; data?: any } | null) => {
+      if (closed) return; closed = true;
+      back.remove(); document.removeEventListener('keydown', key, true);
+      const i = dialogStack.indexOf(back); if (i >= 0) dialogStack.splice(i, 1);
+      prevFocus?.focus?.(); res(v);
+    };
     const key = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(null); }
-      if (e.key === 'Enter' && !(e.target as HTMLElement).matches('textarea')) {
+      if (dialogStack[dialogStack.length - 1] !== back || e.defaultPrevented || e.isComposing) return;
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(null); return; }
+      const t = e.target as HTMLElement;
+      // 다른 버튼·목록 상자에 초점이 있으면 Enter는 그 요소가 처리한다
+      if (e.key === 'Enter' && !t.matches('textarea, button, select, a[href]') && !(e.ctrlKey || e.metaKey || e.altKey)) {
         const p = opts.buttons.findIndex(b => b.primary); if (p >= 0) { e.preventDefault(); e.stopPropagation(); close({ value: opts.buttons[p].value, data: opts.collect?.(card) }); }
       }
     };
@@ -185,8 +196,9 @@ export function dialog<T = any>(opts: { title: string; body?: Node | string; hea
       if (btn.act) { btn.act(); return; }
       close({ value: btn.value, data: opts.collect?.(card) });
     });
-    back.addEventListener('pointerdown', e => { if (e.target === back) close(null); });
+    back.addEventListener('pointerdown', e => { if (e.target === back && dialogStack[dialogStack.length - 1] === back) close(null); });
     document.addEventListener('keydown', key, true);
+    dialogStack.push(back);
     document.body.append(back);
     opts.onOpen?.(card);
     const f = card.querySelector('input, textarea, select') as HTMLElement | null;
@@ -215,9 +227,12 @@ export function menu(anchor: { x: number; y: number }, items: ({ label: string; 
   const r = m.getBoundingClientRect();
   m.style.left = Math.max(8, Math.min(anchor.x, innerWidth - r.width - 8)) + 'px';
   m.style.top = Math.max(8, Math.min(anchor.y, innerHeight - r.height - 8)) + 'px';
-  const off = (e: Event) => { if (!m.contains(e.target as Node)) { m.remove(); document.removeEventListener('pointerdown', off, true); } };
-  setTimeout(() => document.addEventListener('pointerdown', off, true));
-  document.addEventListener('keydown', function k(e) { if (e.key === 'Escape') { m.remove(); document.removeEventListener('keydown', k); } });
+  const done = () => { m.remove(); document.removeEventListener('pointerdown', off, true); document.removeEventListener('keydown', k, true); };
+  const off = (e: Event) => { if (!m.contains(e.target as Node)) done(); };
+  // Esc는 메뉴만 닫고 선택·검색 해제 같은 다른 동작으로 이어지지 않게 한다
+  const k = (e: KeyboardEvent) => { if (!m.isConnected) { done(); return; } if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(); } };
+  setTimeout(() => { if (m.isConnected) document.addEventListener('pointerdown', off, true); });
+  document.addEventListener('keydown', k, true);
   (m.querySelector('.menu-item:not([disabled])') as HTMLElement)?.focus();
   return m;
 }

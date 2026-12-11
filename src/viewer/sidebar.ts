@@ -226,9 +226,11 @@ export class Sidebar {
       const mod = e.ctrlKey || e.metaKey;
       if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); e.stopPropagation(); this.onDeleteKey(); }
       else if (mod && e.key.toLowerCase() === 'a') { e.preventDefault(); e.stopPropagation(); this.view.pages.forEach(p => this.selected.add(p.key)); this.paintPicked(); }
-      else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      // ←→도 목록 안에서 페이지를 옮긴다 (편집 모드에서 선택한 개체가 움직이지 않게)
+      else if (!mod && /^Arrow(Down|Up|Left|Right)$/.test(e.key)) {
         e.preventDefault(); e.stopPropagation();
-        const i = Math.max(0, Math.min(this.view.pages.length - 1, this.view.current + (e.key === 'ArrowDown' ? 1 : -1)));
+        const fwd = e.key === 'ArrowDown' || e.key === 'ArrowRight';
+        const i = Math.max(0, Math.min(this.view.pages.length - 1, this.view.current + (fwd ? 1 : -1)));
         if (!e.shiftKey) this.selected.clear();
         this.selected.add(this.view.pages[i].key); this.anchor = i;
         this.view.scrollToPage(i); this.paintPicked();

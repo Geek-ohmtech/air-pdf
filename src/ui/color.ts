@@ -57,13 +57,13 @@ function showPalette(btn: HTMLButtonElement, o: ColorOpts) {
   pop.style.top = (r.bottom + ph + 8 > innerHeight ? Math.max(8, r.top - ph - 4) : r.bottom + 4) + 'px';
   btn.setAttribute('aria-expanded', 'true');
   const outside = (e: Event) => { if (!pop.contains(e.target as Node) && e.target !== btn) close(); };
-  const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); close(); btn.focus(); } };
+  const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); btn.focus(); } };
   function close() {
     pop.remove(); btn.setAttribute('aria-expanded', 'false');
-    document.removeEventListener('pointerdown', outside, true); document.removeEventListener('keydown', esc, true);
+    document.removeEventListener('pointerdown', outside, true); window.removeEventListener('keydown', esc, true);
     window.removeEventListener('resize', close); if (open?.pop === pop) open = null;
   }
-  document.addEventListener('keydown', esc, true);
+  window.addEventListener('keydown', esc, true); // 대화상자보다 먼저 받아서 팔레트만 닫는다
   setTimeout(() => { document.addEventListener('pointerdown', outside, true); window.addEventListener('resize', close); });
   open = { pop, close };
   (pop.querySelector('.sw.cur, .cp-none.cur, .sw') as HTMLElement | null)?.focus();

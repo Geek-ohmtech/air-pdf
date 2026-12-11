@@ -13,7 +13,7 @@ export interface PageEl {
   baseKey: string; detailKey: string; version: number;
 }
 interface Slot { left: number; top: number; w: number; h: number }
-interface Job { index: number; key: number; kind: 'base' | 'detail' | 'thumb'; scale: number; region?: Rect; version: number; cb?: (b: ImageBitmap | null) => void; tag: string }
+interface Job { docId?: number; index: number; key: number; kind: 'base' | 'detail' | 'thumb'; scale: number; region?: Rect; version: number; cb?: (b: ImageBitmap | null) => void; tag: string }
 export interface SelPoint { page: number; idx: number }
 export interface Interaction {
   pointerdown?(e: PointerEvent, page: number, x: number, y: number): boolean;
@@ -34,6 +34,7 @@ export class DocView {
   slots: Slot[] = [];
   zoom = 1; fit: 'width' | 'page' | null = 'width';
   spread = false; night = false;
+  private spreadFrom = -1;
   live = new Map<number, PageEl>();
   current = 0;
   version = new Map<number, number>();
@@ -68,7 +69,7 @@ export class DocView {
   /* ───────────── 문서와 배치 ───────────── */
   setDoc(docId: number, pages: PageSize[]) {
     this.docId = docId; this.pages = pages; this.clear(); this.sel = null; this.hits.clear(); this.curHit = null;
-    this.text.clear(); this.linkC.clear(); this.bmpCache.forEach(b => b.close()); this.bmpCache.clear();
+    this.text.clear(); this.linkC.clear(); this.bmpCache.forEach(b => b.close()); this.bmpCache.clear(); this.version.clear(); this.dirtyR.clear();
     this.applyFit(false);
     this.el.scrollTop = 0;
   }
@@ -230,7 +231,7 @@ export class DocView {
       const visible = s.top < top + vh && s.top + s.h > top;
       const scale = this.baseScale(i);
       const bk = `${pe.key}:${pe.version}:${scale.toFixed(3)}`;
-      if (pe.baseKey !== bk) jobs.push({ index: i, key: pe.key, kind: 'base', scale, version: pe.version, tag: bk });
+      if (pe.baseKey !== bk) jobs.push({ docId: this.docId, index: i, key: pe.key, kind: 'base', scale, version: pe.version, tag: bk });
       // 세밀 타일: 페이지 전체를 충분한 해상도로 못 그릴 때
       const need = this.zoom * dpr();
       if (visible && need > scale * 1.05) {
@@ -239,7 +240,7 @@ export class DocView {
         const m = 160;
         const region = { x: Math.max(0, vx0 - m) * dpr(), y: Math.max(0, vy0 - m) * dpr(), w: (Math.min(s.w, vx1 + m) - Math.max(0, vx0 - m)) * dpr(), h: (Math.min(s.h, vy1 + m) - Math.max(0, vy0 - m)) * dpr() };
         const dk = `${pe.key}:${pe.version}:${need.toFixed(3)}:${Math.round(region.x)}:${Math.round(region.y)}:${Math.round(region.w)}:${Math.round(region.h)}`;
-        if (pe.detailKey !== dk) jobs.push({ index: i, key: pe.key, kind: 'detail', scale: need, region, version: pe.version, tag: dk });
+        if (pe.detailKey !== dk) jobs.push({ docId: this.docId, index: i, key: pe.key, kind: 'detail', scale: need, region, version: pe.version, tag: dk });
       } else if (pe.detailKey) { pe.detail.hidden = true; pe.detailKey = ''; }
     }
     const pri = (j: Job) => {
@@ -258,7 +259,7 @@ export class DocView {
   requestThumb(index: number, width: number, cb: (b: ImageBitmap | null) => void) {
     const p = this.pages[index]; if (!p) return;
     const scale = (width * dpr()) / p.w;
-    this.queue.push({ index, key: p.key, kind: 'thumb', scale, version: this.ver(p.key), cb, tag: 'thumb' });
+    this.queue.push({ docId: this.docId, index, key: p.key, kind: 'thumb', scale, version: this.ver(p.key), cb, tag: 'thumb' });
     this.pump();
   }
   cancelThumbs() { this.queue = this.queue.filter(j => j.kind !== 'thumb'); }
@@ -270,9 +271,13 @@ export class DocView {
       const idx = this.pages.findIndex(p => p.key === job.key);
       if (idx < 0 || this.ver(job.key) !== job.version) { job.cb?.(null); return; }
       const t0 = performance.now();
-      const r: any = await this.engine.call('render', [this.docId, idx, job.scale, job.region]);
+      const docId = this.docId;
+      if (job.docId !== undefined && job.docId !== docId) { job.cb?.(null); return; }
+      const r: any = await this.engine.call('render', [docId, idx, job.scale, job.region]);
       (window as any).__lastRenderMs = performance.now() - t0;
       const bmp: ImageBitmap = r.bitmap || await createImageBitmap(new ImageData(r.data, r.width, r.height));
+      // 그리는 사이 다른 탭으로 바뀌었으면 버린다 (페이지 번호가 겹쳐 이전 문서 그림이 잠깐 보이지 않게)
+      if (this.docId !== docId) { bmp.close(); job.cb?.(null); return; }
       if (job.kind === 'thumb') { job.cb?.(bmp); return; }
       const pe = [...this.live.values()].find(p => p.key === job.key);
       if (job.kind === 'base') {
@@ -316,13 +321,19 @@ export class DocView {
       const curScale = pe.baseKey ? parseFloat(pe.baseKey.split(':')[2]) : 0;
       // 바탕(저해상도 전체)이 이미 있으면, 전체를 다시 래스터하지 않고 바뀐 영역만 덧그린다 (객체 추가·이동이 빠르게 보이게)
       if (region && curScale > 0 && pe.base.width > 1) {
-        const p = this.patchRegion(pe, key, ver, curScale, region);
+        // 아직 다 못 그린 앞선 영역과 합쳐서 그린다 (빠르게 연달아 고치면 앞 패치가 중간에 그만둬 그 자리가 옛 그림으로 남던 문제)
+        const prev = this.dirtyR.get(key);
+        const acc = prev ? { x: Math.min(prev.x, region.x), y: Math.min(prev.y, region.y), w: Math.max(prev.x + prev.w, region.x + region.w) - Math.min(prev.x, region.x), h: Math.max(prev.y + prev.h, region.y + region.h) - Math.min(prev.y, region.y) } : region;
+        this.dirtyR.set(key, acc);
+        const p = this.patchRegion(pe, key, ver, curScale, acc);
         this.patching.set(key, p); void p.finally(() => { if (this.patching.get(key) === p) this.patching.delete(key); });
       } else { pe.baseKey = ''; pe.detailKey = ''; needFull = true; }
     }
-    if (needFull || !region) this.schedule();
+    if (needFull || !region) { this.dirtyR.delete(key); this.schedule(); }
   }
   private patching = new Map<number, Promise<void>>();
+  /** 덧그리기가 아직 끝나지 않은 영역 (페이지별 합) */
+  private dirtyR = new Map<number, Rect>();
   /** 보이는 페이지 그리기가 다 끝날 때까지 기다린다 (미리 읽기·작은 그림처럼 급하지 않은 일을 그 뒤로 미루려고) */
   async whenIdle(maxMs = 4000) {
     const t0 = performance.now();
@@ -373,9 +384,10 @@ export class DocView {
         if (ix1 > ix0 + 0.5 && iy1 > iy0 + 0.5) await patch(pe.detail, need, ix0, iy0, ix1 - ix0, iy1 - iy0, dOx, dOy);
         if (alive()) pe.detailKey = `${key}:${ver}:${dp[2]}:${dp[3]}:${dp[4]}:${dp[5]}:${dp[6]}`;
       }
+      if (alive()) this.dirtyR.delete(key); // 다 그렸다
       // 캐시(스크롤로 나갔다 올 때 쓰는 그림)는 여기서 매번 통째로 복사하지 않는다 — 큰 배율에선 수십 MB라 느리다.
       // 페이지가 화면 밖으로 나갈 때 keepBase()가 한 번만 담아 둔다.
-    } catch { pe.baseKey = ''; pe.detailKey = ''; this.schedule(); }
+    } catch { pe.baseKey = ''; pe.detailKey = ''; this.dirtyR.delete(key); this.schedule(); }
   }
   /** 덧그려서 캐시에 없는 바탕 그림을, 페이지가 화면에서 빠질 때 한 번 담아 둔다 */
   private keepBase(pe: PageEl) {
@@ -389,7 +401,18 @@ export class DocView {
     }).catch(() => {});
   }
   setNight(on: boolean) { this.night = on; for (const pe of this.live.values()) pe.root.classList.toggle('night', on); }
-  setSpread(on: boolean) { this.spread = on; this.clear(); if (this.fit) this.applyFit(true); else this.layout(); }
+  setSpread(on: boolean) {
+    // 배치가 바뀌어도 보고 있던 페이지에 머문다 (페이지 안의 세로 위치도 유지)
+    let c = this.current;
+    // 두 페이지 보기에서는 현재 페이지가 그 줄의 왼쪽 페이지로 잡히므로, 켤 때 보던 페이지가 같은 줄에 있으면 그 페이지로 돌아간다
+    if (!on && this.spreadFrom >= 0 && this.spreadFrom - (this.spreadFrom % 2) === c - (c % 2)) c = this.spreadFrom;
+    this.spreadFrom = on ? c : -1;
+    const s = this.slots[c], off = s ? (this.el.scrollTop - s.top) / this.zoom : 0;
+    this.spread = on; this.clear();
+    if (this.fit) this.applyFit(true); else this.layout();
+    const t = this.slots[c];
+    if (t) { this.el.scrollTop = Math.max(0, t.top + off * this.zoom); if (this.current !== c) { this.current = c; this.onPage(c); } }
+  }
   pageEl(i: number) { return this.live.get(i) || null; }
 
   /* ───────────── 확대(휠) ───────────── */

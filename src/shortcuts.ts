@@ -88,7 +88,7 @@ export class Shortcuts {
     render();
     const onKey = (e: KeyboardEvent) => {
       if (!recording) return;
-      e.preventDefault(); e.stopPropagation();
+      e.preventDefault(); e.stopImmediatePropagation();
       const a = recording;
       if (e.key === 'Escape') { recording = null; render(); return; }
       if (e.key === 'Backspace' || e.key === 'Delete') { draft[a.id] = []; recording = null; render(); return; }
@@ -98,13 +98,13 @@ export class Shortcuts {
       draft[a.id] = [c];
       recording = null; render();
     };
-    document.addEventListener('keydown', onKey, true);
+    window.addEventListener('keydown', onKey, true);
     const r = await dialog({ title: '단축키', cls: 'keys', head, body,
       buttons: [
         { label: '기본값으로 복원', value: 'reset', left: true, act: () => { draft = {}; recording = null; render(); } },
         { label: '취소', value: 'cancel' }, { label: '저장', value: 'save', primary: true }],
       onOpen: root => { root.querySelector('.modal-actions')!.prepend(status); setTimeout(() => search.focus()); } });
-    document.removeEventListener('keydown', onKey, true);
+    window.removeEventListener('keydown', onKey, true);
     if (r?.value === 'save' && dirty()) {
       // 기본값과 같은 것은 따로 저장하지 않는다
       for (const a of this.actions) if (draft[a.id] && JSON.stringify(draft[a.id]) === JSON.stringify(a.keys)) delete draft[a.id];

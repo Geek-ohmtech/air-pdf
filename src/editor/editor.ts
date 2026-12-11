@@ -14,7 +14,7 @@ type Tool = 'select' | 'editText' | 'addText' | 'textbox' | 'image' | 'sign' | '
   | 'aselect' | 'highlight' | 'underline' | 'strike' | 'note' | 'pen' | 'arect' | 'aellipse';
 interface ObjChange { key: number; gen: number; removed: { h: number; idx: number }[]; added: { h: number; idx: number }[]; substituted: boolean; also?: number[]; bounds?: Rect | null }
 /** region: 되돌리기·다시 하기 때 다시 그릴 화면 영역(한 페이지짜리일 때). noPaint: 생김새는 그대로인 변경(묶기 등) */
-interface Entry { label: string; keys: number[]; undo: () => Promise<boolean | void>; redo: () => Promise<boolean | void>; structural?: boolean; dispose?: () => void; region?: Rect; noPaint?: boolean }
+interface Entry { label: string; keys: number[]; undo: () => Promise<boolean | void>; redo: () => Promise<boolean | void>; structural?: boolean; dispose?: () => void; region?: Rect; noPaint?: boolean; /** 페이지 한 장을 통째로 바꾸는 작업 (모자이크·영역 삭제): 그 페이지만 다시 읽는다 */ replaces?: boolean; /** 기록할 때의 페이지 세대 (페이지가 다시 열리면 옛 객체 번호로 되돌리면 안 된다) */ gens?: Promise<number[]> }
 type Sel = { kind: 'run'; page: number; key: number; run: TextRun } | { kind: 'obj'; page: number; key: number; obj: PageObjInfo } | { kind: 'annot'; page: number; key: number; annot: AnnotInfo };
 
 const ANNOT = { TEXT: 1, SQUARE: 5, CIRCLE: 6, HIGHLIGHT: 9, UNDERLINE: 10, STRIKEOUT: 12, INK: 15 };
@@ -95,6 +95,8 @@ export class Editor {
   private warnedSub = false;
   private nudge: { key: string; t: number; accel: number } | null = null;
   private nudgeRaster = 0;
+  /** 방향키 이동은 하나씩 차례로 (삭제·실행 취소와 엇갈리지 않게) */
+  private nudgeQ: Promise<void> = Promise.resolve();
 
   constructor(app: App) {
     this.app = app;
@@ -118,7 +120,9 @@ export class Editor {
     this.V.decorate = pe => this.paint(pe);
     for (const pe of this.V.live.values()) { pe.links.innerHTML = ''; this.paint(pe); }
     const prevZoom = this.prevZoom = this.V.onZoom;
-    this.V.onZoom = z => { prevZoom(z); if (this.editing) this.editing.commit(); this.layoutTableEditor(); };
+    let lastZ = this.V.zoom;
+    // 창 크기만 바뀌고 배율이 그대로면(화면 키보드·사이드바 열기 등) 입력 중인 텍스트를 확정하지 않는다
+    this.V.onZoom = z => { prevZoom(z); if (this.editing && Math.abs(z - lastZ) > 1e-6) this.editing.commit(); lastZ = z; this.layoutTableEditor(); };
     this.app.sidebar.onMovePage = (key, to) => this.movePage(key, to);
     this.app.sidebar.onThumbMenu = (e, i) => this.thumbMenu(e, i);
     if (!this.annotPanel) this.annotPanel = this.app.sidebar.addPanel('annots', '주석', 'comments', h('div', { class: 'annot-list' }));
@@ -151,12 +155,15 @@ export class Editor {
   }
   /** 페이지 구조가 바뀌었다 (삭제·되살리기·옮기기·회전): 페이지마다 기억한 것을 모두 버린다 */
   dropCaches() {
+    this.flushNudge();
     this.runs.clear(); this.objs.clear(); this.annots.clear();
     this.sel = null; this.hover = null;
+    this.refreshAnnotList(); // 페이지가 지워지거나 옮겨지면 주석 목록의 페이지 번호도 바뀐다
   }
   /** 탭마다 따로 가지는 편집 상태 */
   saveState() { return { undoS: this.undoS, redoS: this.redoS, runs: this.runs, objs: this.objs, annots: this.annots }; }
   loadState(st?: any) {
+    this.flushNudge(true); // 다른 탭의 페이지 번호로 다시 그리지 않게
     this.closeTableEditor();
     this.undoS = st?.undoS || []; this.redoS = st?.redoS || [];
     this.runs = st?.runs || new Map(); this.objs = st?.objs || new Map(); this.annots = st?.annots || new Map();
@@ -223,6 +230,7 @@ export class Editor {
     this.renderProps();
   }
   setTool(t: Tool, lock = false) {
+    this.flushNudge();
     if (t === 'image') { this.pickImage(); return; }
     if (t === 'sign') { this.signature(); return; }
     this.commitPending();
@@ -520,8 +528,8 @@ export class Editor {
   private pushGroup(label: string, keys: number[], entries: { undo: () => any; redo: () => any }[], region?: Rect) {
     this.push({
       label, keys: [...new Set(keys)], region,
-      undo: async () => { for (let i = entries.length - 1; i >= 0; i--) await entries[i].undo(); return true; },
-      redo: async () => { for (const e of entries) await e.redo(); return true; },
+      undo: async () => { let ok = true; for (let i = entries.length - 1; i >= 0; i--) if (await entries[i].undo() === false) ok = false; return ok; },
+      redo: async () => { let ok = true; for (const e of entries) if (await e.redo() === false) ok = false; return ok; },
     });
   }
   /** 고른 글자 줄 모두에 밑줄을 넣거나 지운다 */
@@ -734,6 +742,8 @@ export class Editor {
   private repaintAll() { for (const pe of this.V.live.values()) this.paint(pe); }
   private paint(pe: PageEl) {
     const p = this.V.pages[pe.index]; if (!p || this.app.mode !== 'edit') return;
+    // 표 입력 창: 스크롤로 페이지가 화면에서 빠졌다 다시 만들어지면 새 페이지 요소에 다시 붙인다 (입력한 내용 유지)
+    if (this.tableEd && this.tableState && this.tableState.key === p.key && this.tableEd.parentElement !== pe.edit) { pe.edit.append(this.tableEd); this.tableState.page = pe.index; }
     let svg = pe.edit.querySelector('svg.ed') as SVGSVGElement | null;
     if (!svg) { svg = svgEl('svg', { class: 'ed', viewBox: `0 0 ${p.w} ${p.h}`, preserveAspectRatio: 'none' }) as SVGSVGElement; pe.edit.prepend(svg); }
     svg.setAttribute('viewBox', `0 0 ${p.w} ${p.h}`);
@@ -1213,6 +1223,7 @@ export class Editor {
 
   /* ───────────── 되돌리기 ───────────── */
   private push(e: Entry) {
+    if (!e.structural && !e.replaces && e.keys.length) { const id = this.doc.id; e.gens = Promise.all(e.keys.map(k => this.E.call<number>('pageGen', [id, k]))); e.gens.catch(() => {}); }
     this.undoS.push(e); if (this.undoS.length > 200) this.undoS.shift()?.dispose?.();
     this.clearStack(this.redoS); this.updateUndo(); this.app.markDirty();
   }
@@ -1229,17 +1240,28 @@ export class Editor {
   async undo() { await this.step(this.undoS, this.redoS, 'undo'); }
   async redo() { await this.step(this.redoS, this.undoS, 'redo'); }
   private async step(from: Entry[], to: Entry[], dir: 'undo' | 'redo') {
+    await this.settleNudge();
     await this.commitPending();
     const e = from.pop(); if (!e) return;
-    let ok: boolean | void;
-    try { ok = await e[dir](); }
+    let ok: boolean | void = undefined;
+    try {
+      // 그 사이 페이지가 다시 열렸으면(페이지 삭제 후 복원, 모자이크·영역 삭제 실행 취소 등) 옛 객체 번호를 건드리지 않는다
+      if (e.gens) { const was = await e.gens, now = await Promise.all(e.keys.map(k => this.E.call<number>('pageGen', [this.doc.id, k]))); if (now.some((g, i) => g !== was[i])) ok = false; }
+      if (ok !== false) ok = await e[dir]();
+    }
     catch (err: any) { from.push(e); toast(`“${e.label}” ${dir === 'undo' ? '실행 취소' : '다시 실행'}에 실패했습니다: ${err.message}`); return; }
-    if (ok === false) toast(`“${e.label}” 작업은 ${dir === 'undo' ? '실행 취소' : '다시 실행'}할 수 없습니다 (해당 페이지가 다시 생성되었습니다).`);
+    if (ok === false) { // 되돌릴 수 없는 기록은 버린다 (다시 눌러도 같은 오류가 나지 않게)
+      e.dispose?.(); this.updateUndo();
+      toast(`“${e.label}” 작업은 ${dir === 'undo' ? '실행 취소' : '다시 실행'}할 수 없습니다 (해당 페이지가 다시 생성되었습니다).`, 3600);
+      this.sel = null; for (const k of e.keys) this.changed(k); this.renderProps();
+      return;
+    }
     to.push(e);
     this.sel = null;
     if (e.structural) { this.dropCaches(); await this.app.reloadPages(); }
-    if (e.noPaint) for (const k of e.keys) this.refreshInfo(k);
-    else for (const k of e.keys) this.changed(k, e.keys.length === 1 && !e.structural ? e.region : undefined);
+    if (e.replaces) for (const k of e.keys) { this.runs.delete(k); this.objs.delete(k); this.annots.delete(k); } // 스크롤 위치·검색 결과는 그대로 둔다
+    if (e.noPaint) for (const k of e.keys) { this.refreshInfo(k); const i = this.V.pages.findIndex(p => p.key === k); if (i >= 0) this.paintPage(i); } // 선택 상자 지우기
+    else for (const k of e.keys) this.changed(k, e.keys.length === 1 && !e.structural && !e.replaces ? e.region : undefined);
     this.updateUndo(); this.renderProps(); this.refreshAnnotList();
     toast(`${dir === 'undo' ? '실행 취소' : '다시 실행'}: ${e.label}`, 1400);
   }
@@ -1247,8 +1269,8 @@ export class Editor {
   private objChange(ch: ObjChange) {
     const id = this.doc.id;
     return {
-      undo: async () => { await this.E.call('detach', [id, ch.key, ch.gen, ch.added]); await this.E.call('attach', [id, ch.key, ch.gen, ch.removed]); },
-      redo: async () => { await this.E.call('detach', [id, ch.key, ch.gen, ch.removed]); await this.E.call('attach', [id, ch.key, ch.gen, ch.added]); },
+      undo: async () => { const a = await this.E.call('detach', [id, ch.key, ch.gen, ch.added]); const b = await this.E.call('attach', [id, ch.key, ch.gen, ch.removed]); return a !== false && b !== false; },
+      redo: async () => { const a = await this.E.call('detach', [id, ch.key, ch.gen, ch.removed]); const b = await this.E.call('attach', [id, ch.key, ch.gen, ch.added]); return a !== false && b !== false; },
     };
   }
   private objEntry(label: string, ch: ObjChange, region?: Rect) {
@@ -1458,6 +1480,8 @@ export class Editor {
         const spec = { ...(m || {}), x: r.x, y: r.y, w: r.w, minH: m?.minH ?? r.h, text, font: this.props.font, size: this.props.fontSize, color: this.props.textColor, bold: this.props.bold, align: this.props.align, border: this.props.border, bw: m?.bw ?? 1, fill: this.props.tbFill, pad: 6 };
         if (existing && !text) { const ch = await this.E.call<ObjChange>('removeObjs', [this.doc.id, key, existing.objs]); this.objEntry('텍스트 상자 삭제', ch); this.sel = null; return; }
         if (!text) return;
+        // 열었다가 아무것도 바꾸지 않고 나가면 기록을 남기지 않는다
+        if (existing && m && text === (m.text || '').replace(/\s+$/, '') && spec.font === (m.font || 'noto-sans') && spec.size === m.size && spec.color === m.color && !!spec.bold === !!m.bold && spec.align === (m.align || 'left') && (spec.border || '') === (m.border || '') && (spec.fill || '') === (m.fill || '')) { this.paintPage(page); return; }
         const ch = await this.E.call<ObjChange>(existing ? 'replaceTextBox' : 'addTextBox', existing ? [this.doc.id, key, existing.objs, spec] : [this.doc.id, key, spec]);
         this.objEntry(existing ? '텍스트 상자 편집' : '텍스트 상자', ch);
         if (existing) await this.reselectObj(page, ch.added[0]?.h); else await this.afterCreate(page, ch.added[0]?.h);
@@ -1511,7 +1535,13 @@ export class Editor {
       // 빠르게 여러 번 누르면 그동안 지나온 자리를 모두 합쳐 한 번에 다시 그린다 (마지막 한 칸만 그리면 앞 자리에 잔상이 남는다)
       const all = this.nudgeRegion = this.nudgeRegion && this.nudgeRegionKey === key ? this.unionRect([this.nudgeRegion, region]) : region;
       this.nudgeRegionKey = key;
-      this.nudgeRaster = window.setTimeout(() => { this.nudgeRegion = undefined; this.changed(key, all); this.sel = keep; this.more = keepMore; this.paintPage(s.page); }, 120);
+      this.nudgeRaster = window.setTimeout(() => {
+        this.nudgeRaster = 0; this.nudgeRegion = undefined;
+        const same = this.sel === keep; // 그 사이 삭제·Esc·다른 선택을 했으면 선택을 되살리지 않는다
+        this.changed(key, all);
+        if (same) { this.sel = keep; this.more = keepMore; }
+        this.paintPage(s.page);
+      }, 120);
     } else {
       this.changed(key, region);
       this.sel = keep; this.more = keepMore; this.paintPage(s.page);
@@ -1630,14 +1660,24 @@ export class Editor {
       { label: '맨 뒤로 보내기', icon: 'back', hint: k('arrangeBack'), action: () => this.arrange('back') },
     ]);
   }
+  /** 남아 있는 방향키 이동을 마치고, 미뤄 둔 다시 그리기를 바로 한다 */
+  private async settleNudge() { await this.nudgeQ; this.flushNudge(); }
+  private flushNudge(discard = false) {
+    if (!this.nudgeRaster) return;
+    clearTimeout(this.nudgeRaster); this.nudgeRaster = 0;
+    const r = this.nudgeRegion, k = this.nudgeRegionKey; this.nudgeRegion = undefined;
+    if (r && !discard) this.changed(k, r);
+  }
   async deleteSel() {
+    await this.settleNudge();
     const s = this.sel; if (!s) return;
     const objs = this.selObjs(), many = this.more.length;
     // 다시 그릴 범위: 지우기 전에 고른 것들의 자리 (지우고 나면 자리를 알 수 없다)
     const region = this.unionRect(this.allSel().map(x => this.rectOf(x)));
     this.sel = null; this.more = [];
+    try {
     if (s.kind === 'annot') {
-      await this.E.call('setAnnotRemoved', [this.doc.id, s.key, s.annot.id, true]);
+      if (await this.E.call('setAnnotRemoved', [this.doc.id, s.key, s.annot.id, true]) === false) { toast('주석을 삭제할 수 없습니다. 목록을 새로 고쳤습니다.'); this.refreshAnnotList(); return; }
       const id = this.doc.id;
       this.push({ label: '주석 삭제', keys: [s.key], undo: () => this.E.call('setAnnotRemoved', [id, s.key, s.annot.id, false]), redo: () => this.E.call('setAnnotRemoved', [id, s.key, s.annot.id, true]) });
       this.changed(s.key, region); this.refreshAnnotList();
@@ -1645,6 +1685,7 @@ export class Editor {
       const ch = await this.E.call<ObjChange>('removeObjs', [this.doc.id, s.key, objs]);
       this.objEntry(many ? `${many + 1}개 삭제` : s.kind === 'run' ? '텍스트 삭제' : '객체 삭제', ch, region);
     }
+    } catch (e: any) { toast('삭제에 실패했습니다: ' + (e?.message || e)); this.changed(s.key); }
     this.renderProps(); this.app.updateStatus();
   }
 
@@ -1672,7 +1713,7 @@ export class Editor {
       else await this.E.call('redact', [id, key, r, P.redactFill === 'black' ? '#000000' : null]);
       const after = await this.E.call<number>('snapshotPage', [id, key]);
       this.push({
-        label: textOnly ? '영역의 텍스트 삭제' : '영역 삭제', keys: [key], structural: true,
+        label: textOnly ? '영역의 텍스트 삭제' : '영역 삭제', keys: [key], replaces: true,
         undo: () => this.E.call('replacePage', [id, key, before]),
         redo: () => this.E.call('replacePage', [id, key, after]),
         dispose: () => { this.E.call('closeSnapshot', [before]); this.E.call('closeSnapshot', [after]); },
@@ -1708,7 +1749,7 @@ export class Editor {
     } catch (e) { await this.E.call('replacePage', [id, key, before]); this.E.call('closeSnapshot', [before]); throw e; }
     const after = await this.E.call<number>('snapshotPage', [id, key]);
     this.push({
-      label: '모자이크', keys: [key], structural: true,
+      label: '모자이크', keys: [key], replaces: true,
       undo: () => this.E.call('replacePage', [id, key, before]),
       redo: () => this.E.call('replacePage', [id, key, after]),
       dispose: () => { this.E.call('closeSnapshot', [before]); this.E.call('closeSnapshot', [after]); },
@@ -1933,7 +1974,9 @@ export class Editor {
     const def = Math.max(9, Math.min(22, this.props.fontSize * 1.1));
     const r = box ? this.squareish(box) : { x: x - def / 2, y: y - def / 2, w: def, h: def };
     const width = Math.max(0.6, Math.min(r.w, r.h) / 7);
-    const ch = await this.E.call<ObjChange>('addMark', [id, key, { kind: this.props.checkKind, x: r.x, y: r.y, w: r.w, h: r.h, color: this.props.checkColor, width }]);
+    let ch: ObjChange;
+    try { ch = await this.E.call<ObjChange>('addMark', [id, key, { kind: this.props.checkKind, x: r.x, y: r.y, w: r.w, h: r.h, color: this.props.checkColor, width }]); }
+    catch (e: any) { toast('표시를 추가할 수 없습니다: ' + (e?.message || e)); return; }
     this.objEntry(this.props.checkKind === 'fill' ? '채운 원' : this.props.checkKind === 'x' ? 'X 표시' : '체크', ch);
     this.sel = null; this.renderProps(); // 계속 다음 칸을 누를 수 있게 선택하지 않는다
   }
@@ -1989,11 +2032,15 @@ export class Editor {
     return { x: r.x + (r.w - s) / 2, y: r.y + (r.h - s) / 2, w: s, h: s };
   }
   private async placeNote(page: number, x: number, y: number) {
+    const key = this.V.pages[page].key, doc = this.doc;
     const text = await this.noteDialog('메모 추가', '');
     if (text === null) return;
-    const key = this.V.pages[page].key;
-    const aid = await this.E.call<number>('addAnnot', [this.doc.id, key, { subtype: ANNOT.TEXT, point: { x, y }, contents: text, color: this.props.annotColor === '#d0342c' ? '#ffd400' : this.props.annotColor }]);
-    this.annotEntry('메모', key, aid);
+    // 입력하는 동안 탭이 바뀌었거나 페이지가 삭제되었으면 넣지 않는다
+    if (this.doc !== doc || !this.V.pages.some(p => p.key === key)) { toast('페이지가 변경되어 메모를 추가하지 않았습니다.'); return; }
+    try {
+      const aid = await this.E.call<number>('addAnnot', [doc.id, key, { subtype: ANNOT.TEXT, point: { x, y }, contents: text, color: this.props.annotColor === '#d0342c' ? '#ffd400' : this.props.annotColor }]);
+      this.annotEntry('메모', key, aid);
+    } catch (e: any) { toast('메모를 추가할 수 없습니다: ' + (e?.message || e)); }
   }
   private async noteDialog(title: string, value: string) {
     const ta = h('textarea', { class: 'field note-field', rows: '5', 'aria-label': '메모 내용' }, value) as HTMLTextAreaElement;
@@ -2018,23 +2065,26 @@ export class Editor {
     const n = this.V.pages.length;
     const all: AnnotInfo[] = [];
     panel.innerHTML = '<p class="empty"><span class="spin sm"></span> 주석을 불러오는 중…</p>';
-    for (let i = 0; i < n; i++) { try { all.push(...(await this.getAnnots(i)).map(a => ({ ...a, page: i }))); } catch { /* */ } }
+    const keyOf = new Map<AnnotInfo, number>(); // 페이지 번호 대신 페이지 키를 기억한다 (목록을 만든 뒤 페이지를 지우거나 옮겨도 맞는 페이지를 찾게)
+    for (let i = 0; i < n; i++) { try { const k = this.V.pages[i].key; for (const a of await this.getAnnots(i)) { const x = { ...a, page: i }; keyOf.set(x, k); all.push(x); } } catch { /* */ } }
     panel.innerHTML = '';
     if (!all.length) { panel.append(h('p', { class: 'empty' }, '주석이 없습니다. 상단의 주석 도구로 형광펜·메모·펜 주석을 추가할 수 있습니다.')); return; }
     panel.append(h('div', { class: 'al-head' }, `주석 ${all.length}개`));
     let lastPage = -1;
     for (const a of all) {
+      const pk = keyOf.get(a)!;
+      const here = () => { const i = this.V.pages.findIndex(p => p.key === pk); return i < 0 ? null : { ...a, page: i }; };
       if (a.page !== lastPage) { panel.append(h('div', { class: 'al-page' }, `${a.page + 1}페이지`)); lastPage = a.page; }
       const d = /D:(\d{4})(\d{2})(\d{2})(\d{2})?(\d{2})?/.exec(a.modified);
       panel.append(h('div', { class: 'al-item', dataset: { id: String(a.id) } },
-        h('button', { class: 'al-main', type: 'button', onclick: () => { this.V.scrollToRect(a.page, a.rect); this.setTab('annot'); this.setTool('aselect'); this.sel = { kind: 'annot', page: a.page, key: this.V.pages[a.page].key, annot: a }; this.paintPage(a.page); this.renderProps(); } },
+        h('button', { class: 'al-main', type: 'button', onclick: () => { const x = here(); if (!x) { this.refreshAnnotList(); return; } this.V.scrollToRect(x.page, x.rect); this.setTab('annot'); this.setTool('aselect'); this.sel = { kind: 'annot', page: x.page, key: pk, annot: x }; this.paintPage(x.page); this.renderProps(); } },
           h('span', { class: 'al-dot', style: { background: a.color } }),
           h('span', { class: 'al-kind' }, a.kind),
           h('span', { class: 'al-meta' }, [a.author, d ? `${d[2]}.${d[3]} ${d[4] || ''}:${d[5] || ''}` : ''].filter(Boolean).join(' · ')),
           a.contents ? h('span', { class: 'al-text' }, a.contents) : null),
         h('div', { class: 'al-act' },
-          h('button', { class: 'tb sm', type: 'button', title: '내용 편집', 'aria-label': '내용 편집', onclick: () => this.editAnnotContents(a) }, icon('edit')),
-          h('button', { class: 'tb sm', type: 'button', title: '삭제', 'aria-label': '삭제', onclick: async () => { this.sel = { kind: 'annot', page: a.page, key: this.V.pages[a.page].key, annot: a }; await this.deleteSel(); } }, icon('trash')))));
+          h('button', { class: 'tb sm', type: 'button', title: '내용 편집', 'aria-label': '내용 편집', onclick: () => { const x = here(); if (x) this.editAnnotContents(x); else this.refreshAnnotList(); } }, icon('edit')),
+          h('button', { class: 'tb sm', type: 'button', title: '삭제', 'aria-label': '삭제', onclick: async () => { const x = here(); if (!x) { this.refreshAnnotList(); return; } this.sel = { kind: 'annot', page: x.page, key: pk, annot: x }; await this.deleteSel(); } }, icon('trash')))));
     }
   }
   private highlightAnnotInList(id: number) {
@@ -2343,7 +2393,8 @@ export class Editor {
       const basePx = e.altKey ? 0.5 : e.shiftKey ? 24 : 6;
       const step = Math.max(0.1, Math.round((basePx * accel / this.V.zoom) * 100) / 100);
       const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0, dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0;
-      this.moveSel(dx, dy, true, true); return true;
+      this.nudgeQ = this.nudgeQ.then(() => this.moveSel(dx, dy, true, true)).catch((err: any) => toast('이동에 실패했습니다: ' + (err?.message || err)));
+      return true;
     }
     // 상황에 따라 뜻이 바뀌는 키만 여기서 처리한다 (나머지는 단축키 목록)
     if (e.ctrlKey || e.metaKey || e.altKey) return false;

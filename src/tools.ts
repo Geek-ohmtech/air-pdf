@@ -3,6 +3,8 @@ import type { App } from './app.ts';
 import type { OpenedFile } from './platform/types.ts';
 import { busy, dialog, h, icon, promptBox, toast } from './ui/dom.ts';
 import { makeZip } from './ui/zip.ts';
+import { parseRanges, rangeSyntaxOk } from './ranges.ts';
+export { parseRanges, rangeSyntaxOk };
 
 export interface ImageSpec { bytes: Uint8Array; kind: 'jpg' | 'png'; w: number; h: number; name: string }
 
@@ -133,30 +135,6 @@ export async function insertImagePages(app: App, at: number, files: File[]) {
   return keys;
 }
 
-/** 범위 글을 낱개 조각으로: 전각 숫자·여러 줄표·물결은 '-'로, "1 - 3"처럼 띄어 쓴 범위는 붙인다 */
-function rangeParts(text: string) {
-  return text.normalize('NFKC').replace(/[‐‑‒–—―~～]/g, '-').replace(/\s*-\s*/g, '-').split(/[,;\s]+/).filter(Boolean);
-}
-/** 형식만 맞는지 (페이지 수와 무관) */
-export function rangeSyntaxOk(text: string) {
-  const parts = rangeParts(text);
-  return parts.length > 0 && parts.every(p => { const m = /^(\d*)(-)?(\d*)$/.exec(p); return !!m && !!(m[1] || m[3]); });
-}
-/** "1-3, 5, 8-" → 묶음 목록 (0부터). 끝을 비우면 마지막 페이지까지. 전체가 범위 밖인 조각은 skipped에 모은다 */
-export function parseRanges(text: string, n: number, skipped?: string[]): number[][] | null {
-  if (!rangeSyntaxOk(text)) return null;
-  const out: number[][] = [];
-  for (const part of rangeParts(text)) {
-    const m = /^(\d*)(-)?(\d*)$/.exec(part)!;
-    const a = m[1] ? +m[1] : 1, z = m[2] ? (m[3] ? +m[3] : n) : a;
-    const lo = Math.max(1, Math.min(a, z)), hi = Math.min(n, Math.max(a, z)); // 페이지 수로 먼저 잘라 큰 수에도 멈추지 않게
-    if (lo > hi || (m[2] && !m[3] && a > n)) { skipped?.push(part); continue; }
-    const g: number[] = [];
-    for (let i = lo; i <= hi; i++) g.push(i - 1);
-    out.push(g);
-  }
-  return out.length ? out : null;
-}
 /** 범위 밖이라 뺀 조각 안내 */
 const skippedNote = (skipped: string[], n: number) => skipped.length ? ` 범위를 벗어난 ${skipped.join(', ')}은(는) 제외했습니다 (전체 ${n}페이지).` : '';
 const stem = (name: string) => name.replace(/\.[^.]+$/, '');
