@@ -128,6 +128,8 @@ export class FormLayer {
     if (ctl instanceof HTMLSelectElement && f.type === 'combo') ctl.addEventListener('change', () => commit());
     ctl.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== ctl) commit(); }, 0));
     ctl.addEventListener('pointerdown', e => e.stopPropagation());
-    requestAnimationFrame(() => { ctl.focus(); if (ctl instanceof HTMLInputElement) ctl.select(); });
+    // 바로 초점을 주어 열자마자 입력한 글자도 빠지지 않게 하고, 다른 요소가 가져갔으면 다음 프레임에 한 번 더
+    const take = () => { if (document.activeElement === ctl || !ctl.isConnected) return; ctl.focus(); if (ctl instanceof HTMLInputElement) ctl.select(); };
+    take(); requestAnimationFrame(take);
   }
 }

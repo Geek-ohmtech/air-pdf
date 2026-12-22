@@ -197,6 +197,9 @@ export function dialog<T = any>(opts: { title: string; body?: Node | string; hea
       close({ value: btn.value, data: opts.collect?.(card) });
     });
     back.addEventListener('pointerdown', e => { if (e.target === back && dialogStack[dialogStack.length - 1] === back) close(null); });
+    // 시작하면서 파일을 열다가 묻는 창(암호 입력 등)이 뜨면 시작 화면을 걷어 낸다 (시작 화면이 창을 가려 ‘여는 중’에서 멈춘 것처럼 보이지 않게)
+    const splash = document.getElementById('splash');
+    if (splash && !splash.classList.contains('out')) { splash.classList.add('out'); setTimeout(() => splash.remove(), 220); }
     document.addEventListener('keydown', key, true);
     dialogStack.push(back);
     document.body.append(back);

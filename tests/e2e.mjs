@@ -165,6 +165,9 @@ console.log('암호 문서');
 await page.evaluate(() => { window.__app.doc.dirty = false; });
 await page.goto(base + '?file=fixtures/locked.pdf');
 await page.waitForSelector('.modal input[type=password]');
+// 시작하면서 연 경우에도 암호 창이 시작 화면에 가려지지 않아야 한다
+ok(await page.evaluate(() => { const i = document.querySelector('.modal input[type=password]'), r = i.getBoundingClientRect(); return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === i; }), '암호 입력 창이 시작 화면에 가려지지 않음');
+await page.click('.modal input[type=password]', { timeout: 3000 });
 await page.fill('.modal input[type=password]', '0000'); await page.keyboard.press('Enter');
 await page.waitForSelector('.modal .err');
 ok(true, '틀린 암호에 오류 표시');
